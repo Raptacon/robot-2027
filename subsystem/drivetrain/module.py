@@ -23,18 +23,21 @@ Seeding
     wheel, rather than driving it pointed the wrong way.
 
 Example:
-    >>> from config.robots.swerve_test_bot import CONFIG
-    >>> from subsystem.drivetrain.io.abs_encoder_sim import AbsoluteEncoderIOSim
-    >>> from subsystem.drivetrain.io.module_io_sim import ModuleIOSim, ModuleSimOptions
-    >>> from subsystem.drivetrain.module import SwerveModule
-    >>> from subsystem.drivetrain.swerve_math import ModuleTarget
-    >>> corner = CONFIG.corners[0]
-    >>> io = ModuleIOSim(CONFIG, ModuleSimOptions(initial_steer_angle_rad=0.7))
-    >>> module = SwerveModule(corner, CONFIG, io, AbsoluteEncoderIOSim.for_module(io, corner))
-    >>> module.periodic(disabled=True)  # first loop: seeds from the absolute encoder
-    >>> module.seeded, round(module.angle_rad, 3)
-    (True, 0.7)
-    >>> module.set_target(ModuleTarget(speed_mps=1.0, angle_rad=0.0))
+    ``build_drivetrain`` makes one module per corner like this (needs the
+    CAN devices or the simulator, so not run here; tests/drivetrain/test_module.py
+    has runnable examples):
+
+    .. code-block:: python
+
+        from subsystem.drivetrain.io.abs_encoder_cancoder import AbsoluteEncoderIOCANcoder
+        from subsystem.drivetrain.io.module_io_spark import ModuleIOSpark
+        from subsystem.drivetrain.module import SwerveModule
+        from subsystem.drivetrain.swerve_math import ModuleTarget
+
+        corner = CONFIG.corners[0]
+        module = SwerveModule(corner, CONFIG, ModuleIOSpark(CONFIG, corner), AbsoluteEncoderIOCANcoder(CONFIG, corner))
+        module.periodic(disabled=True)  # first loop: seeds from the absolute encoder
+        module.set_target(ModuleTarget(speed_mps=1.0, angle_rad=0.0))
 """
 
 import math
@@ -62,8 +65,9 @@ class SwerveModule:
     Args:
         corner: This module's corner config (name, position, offset).
         config: The whole robot config (gearing, feedforward).
-        io: The module's motors (real or simulated).
-        encoder: The module's absolute encoder (real or simulated).
+        io: The module's motors (for example :class:`~subsystem.drivetrain.io.module_io_spark.ModuleIOSpark`).
+        encoder: The module's absolute encoder (for example
+            :class:`~subsystem.drivetrain.io.abs_encoder_cancoder.AbsoluteEncoderIOCANcoder`).
         log_prefix: NetworkTables folder for this module's logged inputs.
 
     Attributes:
@@ -193,6 +197,37 @@ class SwerveModule:
         self.setpoint = ModuleTarget(0.0, target.angle_rad)
         self.io.set_steer_angle(target.angle_rad)
         self.io.set_drive_velocity(0.0, self.config.drive_feedforward_volts(0.0))
+
+    def run_drive_volts(self, volts: float, angle_rad: float) -> None:
+        """Point the wheel at ``angle_rad`` and apply ``volts`` straight to the drive motor.
+
+        This skips the speed loop and feedforward, for the drive SysId test.
+
+        Args:
+            volts: Drive motor voltage, volts.
+            angle_rad: Direction to point, radians, 0 toward the robot's front.
+        """
+        if not self.seeded:
+            self.setpoint = ModuleTarget()
+            self.io.stop()
+            return
+        angle = math.remainder(angle_rad, math.tau)
+        self.setpoint = ModuleTarget(0.0, angle)
+        self.io.set_steer_angle(angle)
+        self.io.set_drive_voltage(volts)
+
+    def run_steer_volts(self, volts: float) -> None:
+        """Apply ``volts`` straight to the steer motor, with the drive motor off (steer SysId, on blocks).
+
+        Args:
+            volts: Steer motor voltage, volts. Positive turns counterclockwise.
+        """
+        if not self.seeded:
+            self.setpoint = ModuleTarget()
+            self.io.stop()
+            return
+        self.io.set_drive_voltage(0.0)
+        self.io.set_steer_voltage(volts)
 
     def stop(self) -> None:
         """Stop both motors."""
