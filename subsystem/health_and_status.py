@@ -36,14 +36,12 @@ class HealthAndStatus(commands2.Subsystem):
 
     # -- RobotController --
     rc_battery_voltage = ntproperty(f"{_B}/robotcontroller/batteryVoltage", 0.0)
-    rc_brownout_voltage = ntproperty(f"{_B}/robotcontroller/brownoutVoltage", 0.0)
     rc_input_voltage = ntproperty(f"{_B}/robotcontroller/inputVoltage", 0.0)
-    rc_input_current = ntproperty(f"{_B}/robotcontroller/inputCurrent", 0.0)
     rc_browned_out = ntproperty(f"{_B}/robotcontroller/brownedOut", False)
     rc_sys_active = ntproperty(f"{_B}/robotcontroller/systemActive", False)
+    rc_rsl_on = ntproperty(f"{_B}/robotcontroller/rslOn", False)
     rc_cpu_temp = ntproperty(f"{_B}/robotcontroller/cpuTemp", 0.0)
     rc_comms_disable_count = ntproperty(f"{_B}/robotcontroller/commsDisableCount", 0)
-    rc_radio_state = ntproperty(f"{_B}/robotcontroller/radioState", "")
     rc_can_utilization = ntproperty(f"{_B}/robotcontroller/canUtilization", 0.0)
     rc_can_bus_off = ntproperty(f"{_B}/robotcontroller/canBusOffCount", 0)
     rc_can_tx_errors = ntproperty(f"{_B}/robotcontroller/canTxErrors", 0)
@@ -53,14 +51,6 @@ class HealthAndStatus(commands2.Subsystem):
     rc_3v3_current = ntproperty(f"{_B}/robotcontroller/rail3v3/current", 0.0)
     rc_3v3_active = ntproperty(f"{_B}/robotcontroller/rail3v3/active", False)
     rc_3v3_faults = ntproperty(f"{_B}/robotcontroller/rail3v3/faultCount", 0)
-    rc_5v_voltage = ntproperty(f"{_B}/robotcontroller/rail5v/voltage", 0.0)
-    rc_5v_current = ntproperty(f"{_B}/robotcontroller/rail5v/current", 0.0)
-    rc_5v_active = ntproperty(f"{_B}/robotcontroller/rail5v/active", False)
-    rc_5v_faults = ntproperty(f"{_B}/robotcontroller/rail5v/faultCount", 0)
-    rc_6v_voltage = ntproperty(f"{_B}/robotcontroller/rail6v/voltage", 0.0)
-    rc_6v_current = ntproperty(f"{_B}/robotcontroller/rail6v/current", 0.0)
-    rc_6v_active = ntproperty(f"{_B}/robotcontroller/rail6v/active", False)
-    rc_6v_faults = ntproperty(f"{_B}/robotcontroller/rail6v/faultCount", 0)
 
     # -- Driver Station --
     ds_alliance = ntproperty(f"{_B}/driverstation/alliance", "")
@@ -68,7 +58,7 @@ class HealthAndStatus(commands2.Subsystem):
     ds_enabled = ntproperty(f"{_B}/driverstation/enabled", False)
     ds_autonomous = ntproperty(f"{_B}/driverstation/autonomous", False)
     ds_teleop = ntproperty(f"{_B}/driverstation/teleop", False)
-    ds_test = ntproperty(f"{_B}/driverstation/test", False)
+    ds_utility = ntproperty(f"{_B}/driverstation/utility", False)
     ds_fms_attached = ntproperty(f"{_B}/driverstation/fmsAttached", False)
     ds_ds_attached = ntproperty(f"{_B}/driverstation/dsAttached", False)
     ds_match_time = ntproperty(f"{_B}/driverstation/matchTime", 0.0)
@@ -104,7 +94,7 @@ class HealthAndStatus(commands2.Subsystem):
 
         # PDP may not be present (e.g. bench testing without CAN bus)
         try:
-            self.pdp = wpilib.PowerDistribution()
+            self.pdp = wpilib.PowerDistribution(wpilib.CANPort.CAN_D0)
             self._has_pdp = True
         except Exception as e:
             self._log.warning("No PDP/PDH found, PDP telemetry disabled: %s", e)
@@ -151,12 +141,12 @@ class HealthAndStatus(commands2.Subsystem):
             sf = self.pdp.get_sticky_faults()
             self.pdp_has_sticky_faults = any(
                 [
-                    sf.Brownout,
-                    sf.CanBusOff,
-                    sf.CanWarning,
-                    sf.HardwareFault,
-                    sf.FirmwareFault,
-                    sf.HasReset,
+                    sf.brownout,
+                    sf.can_bus_off,
+                    sf.can_warning,
+                    sf.hardware_fault,
+                    sf.firmware_fault,
+                    sf.has_reset,
                 ]
             )
             for i, entry in enumerate(self._pdp_channels):
@@ -168,69 +158,51 @@ class HealthAndStatus(commands2.Subsystem):
     def _log_robot_controller(self):
         rc = wpilib.RobotController
         self.rc_battery_voltage = rc.get_battery_voltage()
-        self.rc_brownout_voltage = rc.get_brownout_voltage()
         self.rc_input_voltage = rc.get_input_voltage()
-        self.rc_input_current = rc.getInputCurrent()
         self.rc_browned_out = rc.is_browned_out()
         self.rc_sys_active = rc.is_sys_active()
+        self.rc_rsl_on = rc.get_rsl_state()
         self.rc_cpu_temp = rc.get_cpu_temp()
         self.rc_comms_disable_count = rc.get_comms_disable_count()
 
-        radio = rc.getRadioLEDState()
-        radio_names = {
-            wpilib.RadioLEDState.kOff: "Off",
-            wpilib.RadioLEDState.kGreen: "Green",
-            wpilib.RadioLEDState.kRed: "Red",
-            wpilib.RadioLEDState.kOrange: "Orange",
-        }
-        self.rc_radio_state = radio_names.get(radio, "Unknown")
-
-        can = rc.get_can_status()
+        can = rc.get_can_status(wpilib.CANPort.CAN_D0)
         self.rc_can_utilization = can.percent_bus_utilization
         self.rc_can_bus_off = can.bus_off_count
         self.rc_can_tx_errors = can.transmit_error_count
         self.rc_can_rx_errors = can.receive_error_count
         self.rc_can_tx_full = can.tx_full_count
 
-        self.rc_3v3_voltage = rc.getVoltage3V3()
-        self.rc_3v3_current = rc.getCurrent3V3()
-        self.rc_3v3_active = rc.getEnabled3V3()
-        self.rc_3v3_faults = rc.getFaultCount3V3()
-
-        self.rc_5v_voltage = rc.getVoltage5V()
-        self.rc_5v_current = rc.getCurrent5V()
-        self.rc_5v_active = rc.getEnabled5V()
-        self.rc_5v_faults = rc.getFaultCount5V()
-
-        self.rc_6v_voltage = rc.getVoltage6V()
-        self.rc_6v_current = rc.getCurrent6V()
-        self.rc_6v_active = rc.getEnabled6V()
-        self.rc_6v_faults = rc.getFaultCount6V()
+        # SystemCore has only the 3.3 V rail (the roboRIO's 5 V and 6 V rails are gone).
+        self.rc_3v3_voltage = rc.get_voltage_3v3()
+        self.rc_3v3_current = rc.get_current_3v3()
+        self.rc_3v3_active = rc.get_enabled_3v3()
+        self.rc_3v3_faults = rc.get_fault_count_3v3()
 
     def _log_driver_station(self):
-        ds = wpilib.DriverStation
+        match = wpilib.MatchState
+        state = wpilib.RobotState
 
-        ally = ds.get_alliance()
-        if ally == wpilib.DriverStation.Alliance.kBlue:
+        ally = match.get_alliance()
+        if ally == wpilib.Alliance.BLUE:
             alliance = "Blue"
-        elif ally == wpilib.DriverStation.Alliance.kRed:
+        elif ally == wpilib.Alliance.RED:
             alliance = "Red"
         else:
             alliance = "None"
         self.ds_alliance = alliance
 
-        location = ds.get_location()
+        location = match.get_location()
         self.ds_station = f"{alliance}{location}" if location else alliance
 
-        self.ds_enabled = ds.is_enabled()
-        self.ds_autonomous = ds.is_autonomous()
-        self.ds_teleop = ds.is_teleop()
-        self.ds_test = ds.isTest()
-        self.ds_fms_attached = ds.is_fms_attached()
-        self.ds_ds_attached = ds.is_ds_attached()
-        self.ds_match_time = ds.get_match_time()
-        self.ds_match_number = ds.get_match_number()
-        self.ds_event_name = ds.get_event_name()
+        self.ds_enabled = state.is_enabled()
+        self.ds_autonomous = state.is_autonomous()
+        self.ds_teleop = state.is_teleop()
+        self.ds_utility = state.is_utility()
+        self.ds_fms_attached = state.is_fms_attached()
+        self.ds_ds_attached = state.is_ds_attached()
+        self.ds_match_time = match.get_match_time()
+        self.ds_match_number = match.get_match_number()
+        self.ds_event_name = match.get_event_name()
 
     def _log_system_metrics(self):
         self._log_cpu()

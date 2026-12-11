@@ -16,6 +16,8 @@ import math
 import ntcore
 import wpilib
 
+from utils.alerts import error_alert, info_alert, warning_alert
+
 
 class LoopTimingStats:
     """Running statistics accumulator (Welford's online algorithm).
@@ -108,9 +110,9 @@ class LoopTimer:
         self._channel_pubs: dict[str, dict[str, ntcore.DoublePublisher]] = {}
         self._total_ms_pub = self._table.get_double_topic("totalMs").publish()
         self._total_pct_pub = self._table.get_double_topic("totalBudgetPct").publish()
-        self._alert_info = wpilib.Alert("Frame Timing", wpilib.Alert.AlertType.kInfo)
-        self._alert_warning = wpilib.Alert("Frame Timing", wpilib.Alert.AlertType.kWarning)
-        self._alert_error = wpilib.Alert("Frame Timing", wpilib.Alert.AlertType.kError)
+        self._alert_info = info_alert("Frame Timing", "frame_timing_info")
+        self._alert_warning = warning_alert("Frame Timing", "frame_timing_warning")
+        self._alert_error = error_alert("Frame Timing", "frame_timing_error")
 
     def add_channel(self, name: str):
         self._channels[name] = LoopTimingStats()
