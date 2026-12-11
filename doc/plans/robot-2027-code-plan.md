@@ -118,17 +118,14 @@ subsystem/drivetrain/
   io/
     module_io.py         # ModuleIO interface + ModuleInputs dataclass (SI units)
     module_io_spark.py   # SparkMax + NEO drive and steer
-    module_io_sim.py     # DCMotorSim plants fitted from SysId values
     abs_encoder_io.py    # AbsoluteEncoderIO interface
     abs_encoder_cancoder.py
     gyro_io.py           # GyroIO interface
     gyro_io_navx.py      # NavX on a roboRIO
     gyro_io_onboard.py   # SystemCore built-in IMU
-    gyro_io_sim.py
   swerve_math.py         # pure-Python kinematics, discretize, desaturate, optimize (same on 2026 and 2027)
   module.py              # optimize, cosine scale, feedforward, seeding + health checks
   drivetrain.py          # kinematics, discretize, desaturate, odometry, pose estimator, PathPlanner, SysId
-  drivetrain_sim.py      # builds a sim drivetrain and tracks the true pose for tests
   drivetrain_hardware.py # builds the real drivetrain (SparkMax, CANcoder, gyro picked by controller)
   odometry_sampler.py    # swappable: once per loop now, thread later
 commands/drive/
@@ -140,9 +137,20 @@ commands/drive/
   module_check.py        # test mode: points every wheel at 0, 90, 180 degrees for checking on blocks
   characterization.py    # drive SysId, wheel radius, steer step test
   calibrate_offsets.py   # test-mode: prints CANcoder offsets as Python
-physics.py               # thin: steps the sim IO and BatterySim
-tests/drivetrain/        # config sanity, kinematics, module, sim scenarios
+utils/sysid/
+  settings.py            # SysIdSettings: ramp, step, timeouts, voltage limit (no WPILib, so config can use it)
+  characterizable.py     # what a mechanism provides: set_voltage, read (volts, position, velocity)
+  routines.py            # SysIdTests: the four tests as commands, wpilog logging, quick estimate
+  fit.py                 # least-squares kS / kV / kA fit for the dashboard estimate and CI tests
+  chooser.py             # the test-mode "Characterization" chooser
+sim/
+  motor_plant.py         # one motor's kS/kV/kA physics (never used by robot code)
+  swerve_physics.py      # drives the REV, Phoenix and gyro sims through the HAL; true pose, battery
+physics.py               # thin: steps sim/swerve_physics.py for robotpy sim, draws the Field
+tests/drivetrain/        # config sanity, kinematics, module, scenarios on the physics (sim_harness.py)
 ```
+
+**Simulation design (revised during M6).** M2 to M4 first built simulated IO classes (`ModuleIOSim` and friends) that the robot code used in place of the real ones. That was replaced: the robot code now builds the real SPARK MAX, CANcoder and gyro objects everywhere, the vendor libraries simulate those devices through the HAL, and one physics model (`sim/swerve_physics.py`) moves them, for `robotpy sim` and the unit tests alike. The IO interfaces stay, as the way to switch motor controllers or sensors. Faults the vendor sims can't produce (a CANcoder that never answers or answers late, sensor latency) are covered on the module alone with recording fakes, not with a fake simulator.
 
 ## 6. Milestones
 
@@ -181,10 +189,11 @@ Two rules keep it cheap in Python: read each signal once per loop into the input
 
 One SysId helper serves every mechanism, so the swerve is just its first user. A mechanism registers how to apply voltage and read position and velocity, and gets the four SysId tests as commands on a "Characterization" chooser.
 
-- `utils/sysid/characterizable.py`: a small interface (`set_voltage`, `get_position`, `get_velocity`, units, safe limits).
-- `utils/sysid/routines.py`: builds `commands2.sysid.SysIdRoutine` quasistatic and dynamic tests from that interface, with ramp rate, step voltage and timeout from config; logs to wpilog in the format the SysId tool reads.
-- `utils/sysid/chooser.py`: collects every registered mechanism into one dashboard chooser, enabled in test mode only.
-- Swerve registers three: drive (all wheels locked at 0°, on carpet), steer (on blocks), and a wheel-radius routine that isn't SysId but lives on the same chooser.
+- `utils/sysid/characterizable.py`: a small description of a mechanism (`set_voltage`, `read` returning applied volts, position and velocity, linear or angular units, and `SysIdSettings` safe limits). It also says what gravity does (none, elevator or arm, so the fit adds kG) and can set position limits that end a test before a hard stop.
+- `utils/sysid/mech/`: one builder per kind of mechanism (flywheel, drivetrain, rotary, arm, elevator) with safe defaults for that kind. A drivetrain carries the robot, so unlike a flywheel it gets a smaller step and a travel limit; arms and elevators must give position limits.
+- `utils/sysid/routines.py`: builds `commands2.sysid.SysIdRoutine` quasistatic and dynamic tests from that description, with ramp rate, step voltage and timeouts from config; logs to wpilog in the format the SysId tool reads (real robot only), and publishes a quick kS/kV/kA estimate (`utils/sysid/fit.py`) after each test.
+- `utils/sysid/chooser.py`: collects every registered mechanism into one dashboard chooser; in test mode, holding A runs the picked option (the module check by default) and letting go stops it.
+- Swerve registers drive (all wheels locked at 0°, on carpet), a slow-ramp drive kS/kV test (6328's method), steer (on blocks), and wheel-radius and steer-step routines that aren't SysId but live on the same chooser.
 - Later mechanisms (shooter flywheel, turret, arm) register the same way, replacing the separate `examples/*-sysid` robots.
 
 ## 9. Docs in the repo

@@ -7,11 +7,10 @@ import typing
 import commands2
 import wpilib
 
-from commands.drive.bindings import bind_driver_controls
-from commands.drive.module_check import ModuleCheck
-from commands.drive.teleop_drive import TeleopDrive
+from commands.drive.bindings import bind_driver_controls, bind_test_controls
 from config.loader import load_robot_config
 from subsystem.drivetrain.drivetrain import Drivetrain
+from subsystem.drivetrain.drivetrain_hardware import build_drivetrain
 from subsystem.health_and_status import HealthAndStatus
 from utils.datalog_bridge import setup_logging
 from utils.input import InputFactory
@@ -27,8 +26,9 @@ class MyRobot(commands2.TimedCommandRobot):
     It sets up logging, loop timing and health telemetry, the driver
     controller, and the swerve drivetrain with teleop driving. In simulation
     the drivetrain runs on simulated IO; on the robot it uses the SPARK MAX,
-    CANcoder and gyro IO. Test mode runs the module check (wheels to 0, 90
-    and 180 degrees) for bring-up on blocks.
+    CANcoder and gyro IO. In test mode, holding A runs the test picked on
+    the dashboard's Characterization chooser: the module check (wheels to 0,
+    90 and 180 degrees) by default, or a SysId or calibration test.
     """
 
     # 20 ms default period (50 Hz)
@@ -58,20 +58,24 @@ class MyRobot(commands2.TimedCommandRobot):
         self.health = HealthAndStatus()
 
         self.robot_config = load_robot_config()
-        self.drivetrain: Drivetrain
-        self.teleop: TeleopDrive
-        if self.isSimulation():
-            from subsystem.drivetrain.drivetrain_sim import DrivetrainSim
-
-            self.drive_sim = DrivetrainSim(self.robot_config, loop_period_s=MyRobot.kDefaultPeriod / 1000)
-            self.drivetrain = self.drive_sim.drivetrain
-        else:
-            from subsystem.drivetrain.drivetrain_hardware import build_drivetrain
-
-            self.drivetrain = build_drivetrain(self.robot_config, loop_period_s=MyRobot.kDefaultPeriod / 1000)
-            self.startRevLogging()
+        self.drivetrain = self.drivetrainInit()
         self.teleop = bind_driver_controls(self.inputs, self.drivetrain)
-        self.module_check = ModuleCheck(self.drivetrain)
+        # Test mode: hold A to run the test picked on the Characterization chooser.
+        self.characterization = bind_test_controls(self.inputs, self.drivetrain)
+
+    def drivetrainInit(self) -> Drivetrain:
+        """Build the drivetrain from the robot config's SPARK MAXes, CANcoders and gyro.
+
+        The same code runs in the simulator: there the vendor libraries
+        simulate the devices, and ``physics.py`` moves them.
+
+        Returns:
+            The :class:`Drivetrain`.
+        """
+        drivetrain = build_drivetrain(self.robot_config, loop_period_s=MyRobot.kDefaultPeriod / 1000)
+        if self.isReal():
+            self.startRevLogging()
+        return drivetrain
 
     def telemInit(self) -> None:
         """Initialize data logging: NT logging, console, DS, and vendor loggers.
@@ -138,12 +142,16 @@ class MyRobot(commands2.TimedCommandRobot):
         self.__timing.start("userCode")
 
     def testInit(self) -> None:
-        """Test mode runs the module check: every wheel points at 0, 90 and 180 degrees in turn."""
+        """Test mode: hold A to run the test picked on the Characterization chooser.
+
+        Nothing moves until A is held, and letting go stops the test. B and
+        the left bumper step through the chooser. See
+        commands/drive/characterization.py for the tests.
+        """
         self.__timing.reset_all()
-        self.module_check.schedule()
 
     def testExit(self) -> None:
-        self.module_check.cancel()
+        self.characterization.stop()
 
     def testPeriodic(self) -> None:
         self.__timing.start("userCode")
