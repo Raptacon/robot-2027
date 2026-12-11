@@ -40,7 +40,7 @@ import math
 from collections.abc import Callable
 
 import commands2
-import ntcore
+import telemetry
 import wpilib
 from commands2.sysid import SysIdRoutine
 from wpilib.sysid import SysIdRoutineLog
@@ -93,12 +93,7 @@ class SysIdTests:
         self._settings = mechanism.settings
         # Where the running test started, for the travel limit.
         self._start_position = 0.0
-        table = ntcore.NetworkTableInstance.get_default().get_table(f"/Characterization/{mechanism.name}/estimate")
-        self._ks_pub = table.get_double_topic("ks").publish()
-        self._kv_pub = table.get_double_topic("kv").publish()
-        self._ka_pub = table.get_double_topic("ka").publish()
-        self._kg_pub = table.get_double_topic("kg").publish()
-        self._r2_pub = table.get_double_topic("rSquared").publish()
+        self._estimate_table = telemetry.get_table(f"Characterization/{mechanism.name}/estimate")
 
     # -- Commands -----------------------------------------------------------
 
@@ -229,11 +224,11 @@ class SysIdTests:
             log.info("SysId %s: no estimate yet (%s)", self.mechanism.name, error)
             return
         self.estimate = fit
-        self._ks_pub.set(fit.ks)
-        self._kv_pub.set(fit.kv)
-        self._ka_pub.set(fit.ka)
-        self._kg_pub.set(fit.kg)
-        self._r2_pub.set(fit.r_squared)
+        self._estimate_table.log("ks", fit.ks)
+        self._estimate_table.log("kv", fit.kv)
+        self._estimate_table.log("ka", fit.ka)
+        self._estimate_table.log("kg", fit.kg)
+        self._estimate_table.log("rSquared", fit.r_squared)
         log.info(
             "SysId %s estimate: kS=%.3f kV=%.3f kA=%.3f kG=%.3f (r^2=%.3f, %d readings)",
             self.mechanism.name,

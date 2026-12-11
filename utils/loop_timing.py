@@ -3,7 +3,7 @@ Continuous loop-timing instrumentation.
 
 Measures how much of the timed robot periodic budget the robot code consumes,
 broken down by channel (e.g. userCode vs scheduler).  Stats are recorded
-every cycle and published to NetworkTables under /FrameTiming/ at 10 Hz by
+every cycle and logged with telemetry under FrameTiming/ at 10 Hz by
 default, so they are always visible (not only on overrun like the built-in
 CommandScheduler Watchdog) without adding NT writes to every loop.
 
@@ -13,7 +13,7 @@ In simulation the values reflect simulated time, not wall-clock.
 
 import math
 
-import ntcore
+import telemetry
 import wpilib
 
 from utils.alerts import error_alert, info_alert, warning_alert
@@ -106,18 +106,15 @@ class LoopTimer:
         self._last_publish = -math.inf
         self._channels: dict[str, LoopTimingStats] = {}
         self._starts: dict[str, float] = {}
-        self._table = ntcore.NetworkTableInstance.get_default().get_table("FrameTiming")
-        self._channel_pubs: dict[str, dict[str, ntcore.DoublePublisher]] = {}
-        self._total_ms_pub = self._table.get_double_topic("totalMs").publish()
-        self._total_pct_pub = self._table.get_double_topic("totalBudgetPct").publish()
+        self._table = telemetry.get_table("FrameTiming")
+        self._channel_tables: dict[str, telemetry.TelemetryTable] = {}
         self._alert_info = info_alert("Frame Timing", "frame_timing_info")
         self._alert_warning = warning_alert("Frame Timing", "frame_timing_warning")
         self._alert_error = error_alert("Frame Timing", "frame_timing_error")
 
     def add_channel(self, name: str):
         self._channels[name] = LoopTimingStats()
-        sub = self._table.get_sub_table(name)
-        self._channel_pubs[name] = {stat: sub.get_double_topic(stat).publish() for stat in self._STAT_NAMES}
+        self._channel_tables[name] = telemetry.get_table(f"FrameTiming/{name}")
 
     def start(self, name: str):
         self._starts[name] = wpilib.Timer.get_timestamp()
@@ -162,15 +159,15 @@ class LoopTimer:
 
     def _publish_nt(self, total_ms: float, total_pct: float):
         for name, stats in self._channels.items():
-            pubs = self._channel_pubs[name]
-            pubs["lastMs"].set(stats.last_ms)
-            pubs["minMs"].set(stats.min_ms)
-            pubs["maxMs"].set(stats.max_ms)
-            pubs["avgMs"].set(stats.avg_ms)
-            pubs["stddevMs"].set(stats.stddev_ms)
-            pubs["count"].set(stats.count)
+            t = self._channel_tables[name]
+            t.log("lastMs", stats.last_ms)
+            t.log("minMs", stats.min_ms)
+            t.log("maxMs", stats.max_ms)
+            t.log("avgMs", stats.avg_ms)
+            t.log("stddevMs", stats.stddev_ms)
+            t.log("count", stats.count)
             if self._budget_ms > 0:
-                pubs["budgetPct"].set((stats.last_ms / self._budget_ms) * 100.0)
-        self._total_ms_pub.set(total_ms)
+                t.log("budgetPct", (stats.last_ms / self._budget_ms) * 100.0)
+        self._table.log("totalMs", total_ms)
         if self._budget_ms > 0:
-            self._total_pct_pub.set(total_pct)
+            self._table.log("totalBudgetPct", total_pct)
