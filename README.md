@@ -28,7 +28,7 @@ the robot.
 | Path | What's there |
 | --- | --- |
 | `robot.py` | Robot entry point: logging, loop timing, health telemetry |
-| `subsystem/` | Subsystems (`health_and_status.py` today; drivetrain on `swerve-dev`) |
+| `subsystem/` | Subsystems (`health/` (robot health blocks), `drivetrain/`) |
 | `utils/input/`, `utils/controller/`, `utils/math/` | Config-driven controller input (InputFactory) |
 | `utils/` | Logging bridge, loop timing, geometry helpers, macOS sim controller bridge |
 | `data/inputs/` | Controller mappings (`swerve_test_bot.yaml`) |

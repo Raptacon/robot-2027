@@ -55,7 +55,7 @@ Code is formatted with `ruff format` and linted with `ruff check`; settings live
 
 ### Entry Point & Robot Lifecycle
 
-`robot.py` defines `MyRobot(commands2.TimedCommandRobot)` running at 50 Hz (20 ms period). It sets up logging (wpilog via `DataLogManager`, Python logging via `utils/datalog_bridge.py`), loop timing (`utils/loop_timing.py`, published under `/FrameTiming/` at 10 Hz), `HealthAndStatus` telemetry, and the swerve `Drivetrain`. `build_drivetrain()` (`subsystem/drivetrain/drivetrain_hardware.py`) builds it from the real IO on the robot and in the simulator alike; on the robot URCL also logs every SparkMax. In test mode, holding A on the driver controller runs whatever is picked on the dashboard's `Characterization` chooser (letting go stops it; B and the left bumper step through the options): `ModuleCheck` (`commands/drive/module_check.py`, every wheel to 0, 90 and 180 degrees on blocks) by default, or a SysId or calibration test.
+`robot.py` defines `MyRobot(commands2.TimedCommandRobot)` running at 50 Hz (20 ms period). It sets up logging (wpilog via `DataLogManager`, Python logging via `utils/datalog_bridge.py`), loop timing (`utils/loop_timing.py`, published under `/FrameTiming/` at 10 Hz), `RobotHealth` telemetry (`subsystem/health/`), and the swerve `Drivetrain`. `build_drivetrain()` (`subsystem/drivetrain/drivetrain_hardware.py`) builds it from the real IO on the robot and in the simulator alike; on the robot URCL also logs every SparkMax. In test mode, holding A on the driver controller runs whatever is picked on the dashboard's `Characterization` chooser (letting go stops it; B and the left bumper step through the options): `ModuleCheck` (`commands/drive/module_check.py`, every wheel to 0, 90 and 180 degrees on blocks) by default, or a SysId or calibration test.
 
 Keep `robotInit` declarative: one line per part (`self.drivetrain = self.drivetrainInit()`, `self.teleop = bind_driver_controls(...)`, `self.characterization = bind_test_controls(...)`), with the procedure in helper methods or `bind_*` functions in `commands/drive/bindings.py`.
 
@@ -151,24 +151,11 @@ Docstring examples in `config/` are run by `tests/drivetrain/test_swerve_config.
 
 ## NetworkTables
 
-**Prefer `ntproperty` over `SmartDashboard`** for publishing subsystem state. `ntproperty` creates proper NT entries under the subsystem's own path (e.g. `/SubsystemName/value`) and is the standard pattern for this codebase. Avoid `wpilib.SmartDashboard.putString/putNumber` in subsystems — it puts values under `/SmartDashboard/` which doesn't organize well and doesn't create a proper subsystem NT entry. During code reviews, flag any `SmartDashboard.put*` in subsystem code as something to convert to `ntproperty`.
+**Each subsystem logs its own state** with the 2027 `telemetry` module (`SmartDashboard` is gone): `table = telemetry.get_table("Drive")`, then `table.log("name", value)` or `table.log_unit("speed", value, "m/s")`. Values go to every registered backend (NetworkTables under `/Telemetry/<table>/...` and the wpilog). Structs and objects with `log_to` (Mechanism2d) log the same way; arrays need `element_type=`. See `subsystem/health/` for the pattern: small blocks, each with one `update()`, each logging to its own table.
 
-**Persistence:** Use `ntproperty` with `persistent=True` and `writeDefault=False` for values that need to persist across reboots (calibration data, saved positions, etc.) so existing persisted values are not overwritten on startup:
+**Values a dashboard can change** (setpoints, choosers, buttons) use `tunables` (`tunables.add_double`, `Selectable`, `add_boolean`) or our wrapper `utils/dashboard.py` (`Choice`, `button`). Tunables appear under `/Tunables/`.
 
-```python
-from ntcore.util import ntproperty
-
-
-class MySubsystem:
-    saved_limit = ntproperty("/MySubsystem/saved_limit", 0.0, writeDefault=False, persistent=True)
-```
-
-**Non-persistent state:** Use `ntproperty` with `writeDefault=True` (default) for runtime telemetry that doesn't need to persist:
-
-```python
-class MySubsystem:
-    status = ntproperty("/MySubsystem/status", "unknown", writeDefault=True)
-```
+**Not yet migrated:** `config/loader.py` and `utils/input/factory.py` still use `ntcore.util.ntproperty`, and some code (drivetrain, sysid, loop timing, `inputs_publisher`) still makes raw NetworkTables publishers. These move to `telemetry` and `tunables` as their subsystems are refactored; don't add new `ntproperty` or raw publishers.
 
 
 ## WPILib Upstream Development
