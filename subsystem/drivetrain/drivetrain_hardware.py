@@ -6,9 +6,7 @@ simulator alike. In the simulator the vendor libraries simulate each device
 and ``physics.py`` moves them.
 
 Which gyro?
-    On SystemCore, the built-in IMU (:mod:`subsystem.drivetrain.io.gyro_io_onboard`).
-    On a roboRIO, a NavX on the MXP port (:mod:`subsystem.drivetrain.io.gyro_io_navx`).
-    The choice is made from the WPILib version, so there is nothing to set.
+    SystemCore's built-in IMU (:mod:`subsystem.drivetrain.io.gyro_io_onboard`).
 
 Example:
     In ``robot.py`` (needs the robot's CAN devices, so not run here):

@@ -4,7 +4,7 @@ import commands2
 from ntcore import NetworkTableInstance
 from ntcore.util import ntproperty
 
-# Network interface used for DS/radio comms on the roboRIO
+# Network interface used for DS/radio comms on the controller
 _NET_IFACE = "eth0"
 
 _B = "/subsystems/HealthAndStatus"

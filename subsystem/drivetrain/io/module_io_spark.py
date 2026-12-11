@@ -55,8 +55,7 @@ _RARELY_MS = 500
 def make_spark_max(can_id: int) -> rev.SparkMax:
     """Create a SPARK MAX for a brushless NEO on the default CAN bus.
 
-    RobotPy 2027 adds a CAN bus number as the first argument (SystemCore
-    has several buses); 2026 has only one bus. This works on both.
+    SystemCore has several CAN buses, so the bus number is the first argument.
 
     Args:
         can_id: The controller's CAN ID.
@@ -146,10 +145,9 @@ class ModuleIOSpark(ModuleIO):
 
 
 def _read(value) -> tuple[float, bool]:
-    """Read a REV value as ``(number, is_fresh)`` on both RobotPy versions.
+    """Read a REV value as ``(number, is_fresh)`` from a 2027 REV ``Signal``.
 
-    RobotPy 2026 returns plain numbers. 2027 returns a ``Signal`` that also
-    says whether the value arrived recently.
+    A ``Signal`` also says whether the value arrived recently.
     """
     if hasattr(value, "get"):
         return float(value.get()), bool(value.is_valid())

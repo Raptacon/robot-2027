@@ -16,12 +16,11 @@ This repo was seeded from robot-2026 at commit 7b5e8e0 with tooling and game-ind
 make                    # Creates venv and installs dependencies (uses Makefile)
 # OR manually:
 python -m venv venv
-pip install -r requirements.txt
+pip install --pre -r requirements.txt   # RobotPy 2027 alpha, Python 3.15
 python -m robotpy sync  # Installs pyproject.toml dependencies to robotpy cache
-make ROBOTPY=2027       # Separate venv with the RobotPy 2027 alpha (requirements-2027.txt, Python 3.15)
 ```
 
-**Two RobotPy lines:** main runs RobotPy 2026 on Python 3.14 (`requirements.txt`; 2026 has no 3.15 wheels). The 2027 alpha (SystemCore) runs on Python 3.15 from `requirements-2027.txt` and needs glibc 2.41+ on Linux (Debian 13 / `python:3.15-trixie`, not Ubuntu 24.04). Keep code working on both until the full move to 2027 (milestone M8). RobotPy 2027 alpha 8 renamed nearly every WPILib method to snake_case (`robotPeriodic` -> `robot_periodic`, `getAlliance` -> `get_alliance`), renamed test mode to utility mode, moved `Alert` to `wpiutil`, and dropped pyfrc (robot tests are in `wpilib.testing`, isolation is `[tool.robotpy.testing]`, and there is no `robotpy coverage` command). `robotpy-urcl` and `robotpy-pathplannerlib` have no 2027 builds yet.
+**RobotPy 2027 only:** the repo runs the RobotPy 2027 alpha (SystemCore, Python 3.15, `requirements.txt`; no roboRIO or 2026 support). Linux needs glibc 2.41+ (Debian 13 / `python:3.15-trixie`, not Ubuntu 24.04). RobotPy 2027 alpha 8 renamed nearly every WPILib method to snake_case, renamed test mode to utility mode, moved `Alert` to `wpiutil`, replaced `SmartDashboard`/`SendableChooser` with `tunables`/`telemetry` (our wrapper is `utils/dashboard.py`), and dropped pyfrc (robot tests are in `wpilib.testing`, isolation is `[tool.robotpy.testing]`, and there is no `robotpy coverage` command; use `python -m coverage run -m robotpy test`). `robotpy-urcl` and `robotpy-pathplannerlib` have no 2027 builds yet.
 
 **Run simulator:**
 ```bash
@@ -32,7 +31,7 @@ python -m robotpy sim   # Direct simulator launch
 **Run tests:**
 ```bash
 python -m robotpy test              # Run all tests
-python -m robotpy coverage test     # Run tests with coverage (used by CI)
+python -m coverage run -m robotpy test   # Run tests with coverage (used by CI)
 ```
 
 **Lint:**
@@ -64,7 +63,7 @@ Keep `robotInit` declarative: one line per part (`self.drivetrain = self.drivetr
 
 ### Swerve design rules (see `doc/plans/robot-2027-code-plan.md`)
 
-- Vendor code (REV, CTRE, NavX) only appears in IO implementations named `*_spark.py`, `*_cancoder.py`, `*_navx.py`; everything else uses the `ModuleIO`, `AbsoluteEncoderIO` and `GyroIO` interfaces, which exist so a different motor controller or sensor means one new implementation file.
+- Vendor code (REV, CTRE) only appears in IO implementations named `*_spark.py`, `*_cancoder.py`, `*_onboard.py`; everything else uses the `ModuleIO`, `AbsoluteEncoderIO` and `GyroIO` interfaces, which exist so a different motor controller or sensor means one new implementation file.
 - No simulated IO classes: in `robotpy sim` and in tests the robot code builds the real vendor objects, each vendor library simulates its device through the HAL, and the physics model (`sim/`, `physics.py`) moves them.
 - Module gearing comes from presets (MK4i L1 to L3, MK4 L1 to L4) that also carry steer inversion and encoder direction; per-robot config holds CAN IDs, offsets and drive inversion, in git.
 - One steering angle source per module, SI units everywhere, `ChassisSpeeds.discretize` before kinematics.
@@ -79,7 +78,7 @@ Keep `robotInit` declarative: one line per part (`self.drivetrain = self.drivetr
 
 `ModuleIO`, `AbsoluteEncoderIO` and `GyroIO` are abstract interfaces, each with an inputs dataclass (`ModuleInputs`, `AbsoluteEncoderInputs`, `GyroInputs`) filled once per loop by `update_inputs()`. There are no simulated implementations (see Simulation below). `utils/inputs_publisher.py` publishes an inputs dataclass to NT (and so to the wpilog) every loop.
 
-Hardware versions: `module_io_spark.py` (two SparkMax + NEO, configured from defaults each boot with SI conversion factors and steer position wrapping; `SparkSettings` in the robot config holds current limits and gains), `abs_encoder_cancoder.py` (CANcoder magnet offset left at 0, the config offset is added in code), `gyro_io_onboard.py` (SystemCore built-in IMU, yaw unwrapped to a continuous angle) and `gyro_io_navx.py` (NavX on a roboRIO; NavX is clockwise-positive, so the sign is flipped). `build_gyro()` picks the onboard IMU when the controller has one. REV calls go through `_read()` so they work on 2026 (plain numbers) and 2027 (`Signal` objects). Tests: `tests/drivetrain/test_hardware_io.py` (vendor sims; skipped where a vendor library is missing, CAN IDs 15-17). REV leaves part of a deleted SparkMax's HAL sim device behind (a re-created one with that CAN ID reads nothing), and deleting a NavX while its thread runs can crash, so tests share one SparkMax per CAN ID and one NavX for the whole run (`tests/drivetrain/sim_harness.py`).
+Hardware versions: `module_io_spark.py` (two SparkMax + NEO, configured from defaults each boot; REV 2027 has no conversion factors, so the class converts native rotations and RPM to SI itself and scales the closed-loop gains, with steer position wrapping; `SparkSettings` in the robot config holds current limits and gains), `abs_encoder_cancoder.py` (CANcoder magnet offset left at 0, the config offset is added in code), `gyro_io_onboard.py` (SystemCore built-in IMU, yaw unwrapped to a continuous angle) (the only gyro). REV calls go through `_read()` (2027 `Signal` objects). Tests: `tests/drivetrain/test_hardware_io.py` (vendor sims; skipped where a vendor library is missing, CAN IDs 15-17). REV leaves part of a deleted SparkMax's HAL sim device behind (a re-created one with that CAN ID reads nothing), so tests share one SparkMax per CAN ID for the whole run (`tests/drivetrain/sim_harness.py`).
 
 ### Drivetrain (`subsystem/drivetrain/`)
 
@@ -91,7 +90,7 @@ WPILib math classes that moved or were renamed in 2027 (geometry, kinematics, es
 
 ### Simulation (`physics.py`, `sim/`)
 
-The robot code never sees a simulated object. `robot.py` builds the real `SparkMax`, `CANcoder` and NavX/OnboardIMU objects in sim too; REV's `SparkMaxSim`, Phoenix 6 `sim_state` and the NavX/OnboardIMU HAL sim devices sit behind them. `sim/swerve_physics.py` (`SwervePhysics`) reads each SPARK MAX's applied output (its onboard PID runs with the config gains, and only while the DS is enabled), steps a `MotorPlant` per motor (`sim/motor_plant.py`, kS/kV/kA) in 1 ms substeps, feeds the speed back with `iterate()`, works out the true pose from each wheel's real gearing and radius, and writes the CANcoders, gyro and battery voltage. `CornerSim` adds faults: initial wheel angle, wrong preset, worn wheel, encoder offset error; `gyro_drift_rad_per_s` and `gyro_connected` cover the gyro. Root `physics.py` steps it for `robotpy sim` and draws the true pose on the `Field` widget; whole-robot tests read it as `robot.sim_physics`. Drivetrain unit tests use the `sim_drive` fixture (`tests/drivetrain/conftest.py`, `sim_harness.py`): it builds the drivetrain with `build_drivetrain`, steps physics then the robot loop, waits in real time for the NavX and CANcoder sims to deliver each value (with paused timing the NavX only updates when sim time steps), and reuses the same SparkMax objects and NavX in every test, reconfiguring and zeroing them like a reboot. Faults the vendor sims can't produce (a CANcoder that never answers or answers late) are tested on `SwerveModule` with recording fakes in `tests/drivetrain/test_module.py`. Tests that need Phoenix 6 or the NavX skip on RobotPy 2027 until those libraries ship 2027 builds. Quirks handled in the physics: REV's `iterate()` overwrites an encoder `setPosition()` unless the sim position is synced first, and its current estimate can be NaN.
+The robot code never sees a simulated object. `robot.py` builds the real `SparkMax`, `CANcoder` and OnboardIMU objects in sim too; REV's `SparkMaxSim`, Phoenix 6 `sim_state` and the OnboardIMU HAL sim device sit behind them. `sim/swerve_physics.py` (`SwervePhysics`) reads each SPARK MAX's applied output (its onboard PID runs with the config gains, and only while the DS is enabled), steps a `MotorPlant` per motor (`sim/motor_plant.py`, kS/kV/kA) in 1 ms substeps, feeds the speed back with `iterate()`, works out the true pose from each wheel's real gearing and radius, and writes the CANcoders, gyro and battery voltage. `CornerSim` adds faults: initial wheel angle, wrong preset, worn wheel, encoder offset error; `gyro_drift_rad_per_s` covers the gyro. Root `physics.py` is stepped from `Robot.simulation_periodic` (pyfrc's physics hook is gone) and draws the true pose on the `Field` widget; whole-robot tests read it as `robot.sim_physics`. Drivetrain unit tests use the `sim_drive` fixture (`tests/drivetrain/conftest.py`, `sim_harness.py`): it builds the drivetrain with `build_drivetrain`, steps physics then the robot loop, waits in real time for the CANcoder sims to deliver each value, and reuses the same SparkMax objects in every test, reconfiguring and zeroing them like a reboot. Faults the vendor sims can't produce (a CANcoder that never answers or answers late) are tested on `SwerveModule` with recording fakes in `tests/drivetrain/test_module.py`. Quirks handled in the physics: REV's `iterate()` overwrites an encoder `setPosition()` unless the sim position is synced first, and its current estimate can be NaN.
 
 ### Teleop driving (`commands/drive/`)
 
@@ -118,20 +117,18 @@ Drivetrain modules start at CAN ID 50 with 3 consecutive IDs per module (drive, 
 
 ## Key Libraries
 
-- `robotpy` 2026.x on Python 3.14 - WPILib Python bindings (2027.0.0a8 on Python 3.15 for SystemCore, tracked by the preview CI job)
+- `robotpy` 2027.0.0a8 on Python 3.15 - WPILib Python bindings (SystemCore)
 - `robotpy-rev` - REV SparkMax motor controllers
 - `phoenix6` - CTRE CANcoder absolute encoders
-- `robotpy-navx` - NavX gyroscope
-- `robotpy-pathplannerlib` - Autonomous path planning
+- `robotpy-pathplannerlib` - Autonomous path planning (no 2027 build yet; not installed)
 - `photonlibpy` - PhotonVision camera integration
 - `commands2` - WPILib command-based framework
-- `robotpy-urcl` - Unoffical library to enable capture of Rev Robotics CAN control frames.
+- `robotpy-urcl` - (no 2027 build yet; optional) Unoffical library to enable capture of Rev Robotics CAN control frames.
 
 ## CI Pipeline
 
 GitHub Actions (`.github/workflows/robot_ci.yml`):
-- Unit tests (RobotPy 2026, Python 3.14) on Linux (with coverage report artifact and sim smoke test), Windows and macOS: `python -m robotpy coverage test`
-- RobotPy 2027 preview job on Python 3.15 in a `python:3.15-trixie` container, installing `requirements-2027.txt` (informational: stays green, reports breakage as a warning and in the job summary)
+- Unit tests (RobotPy 2027, Python 3.15) on Linux (in a `python:3.15-trixie` container, with coverage report artifact and sim smoke test), Windows and macOS: `python -m robotpy test`
 - Lint and format: `ruff check .` and `ruff format --check .`, rules from `pyproject.toml` (same as `make lint` and pre-commit; blocking)
 - Type check: pyright, informational (stays green, reports the error count as a warning)
 - pip caching on every job, and a new push cancels the superseded run
@@ -210,7 +207,7 @@ Built binary: `simulation/halsim_gui/build/libs/halsim_gui/shared/osxuniversal/r
 **Installing into robotpy venv:**
 
 **The allwpilib branch must match your robotpy version to avoid ABI mismatches.**
-Check `pyproject.toml` for the robotpy version (e.g. `2026.2.1`) and build from the matching tag (e.g. `v2026.2.1`).
+Check `pyproject.toml` for the robotpy version (e.g. `2027.0.0a8`) and build from the matching tag.
 
 ```bash
 # Back up original
