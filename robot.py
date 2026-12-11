@@ -13,7 +13,8 @@ from commands.drive.bindings import bind_driver_controls, bind_test_controls
 from config.loader import load_robot_config
 from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.drivetrain_hardware import build_drivetrain
-from subsystem.health_and_status import HealthAndStatus
+from subsystem.drivetrain.io.module_io_spark import CAN_BUS
+from subsystem.health import RobotHealth
 from utils.datalog_bridge import setup_logging
 from utils.input import InputFactory
 from utils.loop_timing import LoopTimer
@@ -57,7 +58,7 @@ class MyRobot(commands2.TimedCommandRobot):
         # stick values are fresh when subsystems read them each loop.
         self.inputs = InputFactory(config_path="data/inputs/swerve_test_bot.yaml")
 
-        self.health = HealthAndStatus()
+        self.health = RobotHealth(can_buses=[CAN_BUS])
 
         self.robot_config = load_robot_config()
         self.drivetrain = self.drivetrainInit()
