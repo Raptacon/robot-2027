@@ -5,7 +5,7 @@ What does it do each loop?
     :meth:`Drivetrain.periodic` (run automatically by the command scheduler)
     reads the gyro and all four modules, then updates *odometry*: where the
     robot is on the field, worked out from how far each wheel rolled and
-    which way the robot faces. Everything is logged under ``/Drive/`` so
+    which way the robot faces. Everything is logged under the ``Drive`` telemetry table so
     AdvantageScope can draw the robot and its wheels.
 
 How do I drive it?
@@ -33,7 +33,7 @@ from collections.abc import Sequence
 import math
 
 import commands2
-import ntcore
+import telemetry
 import wpilib
 
 from config.robot_config import RobotConfig
@@ -107,15 +107,8 @@ class Drivetrain(commands2.Subsystem):
         self._estimator = SwerveDrive4PoseEstimator(self._kinematics, start, positions, Pose2d())
         self._odometry = SwerveDrive4Odometry(self._kinematics, start, positions, Pose2d())
 
-        nt = ntcore.NetworkTableInstance.get_default()
-        self._gyro_log = InputsPublisher("/Drive/Gyro", GyroInputs)
-        self._pose_pub = nt.get_struct_topic("/Drive/Pose", Pose2d).publish()
-        self._odometry_pose_pub = nt.get_struct_topic("/Drive/OdometryPose", Pose2d).publish()
-        self._measured_states_pub = nt.get_struct_array_topic("/Drive/MeasuredStates", SwerveModuleVelocity).publish()
-        self._setpoint_states_pub = nt.get_struct_array_topic("/Drive/SetpointStates", SwerveModuleVelocity).publish()
-        self._measured_speeds_pub = nt.get_struct_topic("/Drive/MeasuredSpeeds", ChassisVelocities).publish()
-        self._commanded_speeds_pub = nt.get_struct_topic("/Drive/CommandedSpeeds", ChassisVelocities).publish()
-        self._healthy_pub = nt.get_boolean_topic("/Drive/Health/allModulesHealthy").publish()
+        self._log_table = telemetry.get_table("Drive")
+        self._gyro_log = InputsPublisher("Drive/Gyro", GyroInputs)
         self._gyro_alert = warning_alert("Gyro not responding: heading is coming from the wheels only")
 
     # -- Each loop ----------------------------------------------------------
@@ -260,16 +253,21 @@ class Drivetrain(commands2.Subsystem):
         return (fl, fr, bl, br)
 
     def _log(self) -> None:
-        self._pose_pub.set(self.pose)
-        self._odometry_pose_pub.set(self.odometry_pose)
-        self._measured_states_pub.set(
-            [SwerveModuleVelocity(m.measured.speed_mps, Rotation2d(m.measured.angle_rad)) for m in self.modules]
+        t = self._log_table
+        t.log("Pose", self.pose)
+        t.log("OdometryPose", self.odometry_pose)
+        t.log(
+            "MeasuredStates",
+            [SwerveModuleVelocity(m.measured.speed_mps, Rotation2d(m.measured.angle_rad)) for m in self.modules],
+            element_type=SwerveModuleVelocity,
         )
-        self._setpoint_states_pub.set(
-            [SwerveModuleVelocity(m.setpoint.speed_mps, Rotation2d(m.setpoint.angle_rad)) for m in self.modules]
+        t.log(
+            "SetpointStates",
+            [SwerveModuleVelocity(m.setpoint.speed_mps, Rotation2d(m.setpoint.angle_rad)) for m in self.modules],
+            element_type=SwerveModuleVelocity,
         )
         measured = self.measured_speeds
-        self._measured_speeds_pub.set(ChassisVelocities(measured.vx_mps, measured.vy_mps, measured.omega_rad_per_s))
+        t.log("MeasuredSpeeds", ChassisVelocities(measured.vx_mps, measured.vy_mps, measured.omega_rad_per_s))
         c = self.commanded
-        self._commanded_speeds_pub.set(ChassisVelocities(c.vx_mps, c.vy_mps, c.omega_rad_per_s))
-        self._healthy_pub.set(self.all_modules_healthy)
+        t.log("CommandedSpeeds", ChassisVelocities(c.vx_mps, c.vy_mps, c.omega_rad_per_s))
+        t.log("Health/allModulesHealthy", self.all_modules_healthy)
