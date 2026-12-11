@@ -11,17 +11,12 @@ import hal
 import math
 
 import ntcore
-import pytest
 import wpilib.simulation
 from wpilib.simulation import DriverStationSim, XboxControllerSim
 
 from robot import MyRobot
 
 _STEP_PERIOD = (MyRobot.kDefaultPeriod / 1000) - 0.001
-
-pytestmark = pytest.mark.skipif(
-    not hasattr(DriverStationSim, "setTest"), reason="RobotPy 2027 replaces test mode with op modes"
-)
 
 
 def connect(stick: XboxControllerSim) -> XboxControllerSim:

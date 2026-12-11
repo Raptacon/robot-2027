@@ -157,8 +157,8 @@ class MyRobot(commands2.TimedCommandRobot):
         """This function is called periodically during operator control"""
         self.__timing.start("userCode")
 
-    def testInit(self) -> None:
-        """Test mode: hold A to run the test picked on the Characterization chooser.
+    def utility_init(self) -> None:
+        """Utility mode (was test mode): hold A to run the test picked on the Characterization chooser.
 
         Nothing moves until A is held, and letting go stops the test. B and
         the left bumper step through the chooser. See
@@ -166,10 +166,10 @@ class MyRobot(commands2.TimedCommandRobot):
         """
         self.__timing.reset_all()
 
-    def testExit(self) -> None:
+    def utility_exit(self) -> None:
         self.characterization.stop()
 
-    def testPeriodic(self) -> None:
+    def utility_periodic(self) -> None:
         self.__timing.start("userCode")
 
     def __initFrameTiming(self):
