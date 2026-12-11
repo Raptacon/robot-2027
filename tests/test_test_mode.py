@@ -7,6 +7,7 @@ dashboard, or with the controller), enables test mode and holds the run
 button with WPILib's controller sim.
 """
 
+import hal
 import math
 
 import ntcore
@@ -23,15 +24,25 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def connect(stick: XboxControllerSim) -> XboxControllerSim:
+    """Tell the simulator this controller has its 6 axes, 15 buttons (2027 Xbox layout) and 1 POV, so the robot sees it as connected."""
+    stick.set_axes_available(6)
+    stick.set_axes_maximum_index(5)
+    stick.set_buttons_available(15)
+    stick.set_buttons_maximum_index(14)
+    stick.set_povs_available(1)
+    return stick
+
+
 def step(seconds):
     for _ in range(round(seconds / 0.02)):
-        DriverStationSim.notifyNewData()
-        wpilib.simulation.stepTiming(_STEP_PERIOD)
+        DriverStationSim.notify_new_data()
+        wpilib.simulation.step_timing(_STEP_PERIOD)
 
 
 def pick_on_dashboard(option):
     """Pick an option on the dashboard's Characterization chooser, like a driver would."""
-    topic = ntcore.NetworkTableInstance.getDefault().getStringTopic("/SmartDashboard/Characterization/selected")
+    topic = ntcore.NetworkTableInstance.get_default().get_string_topic("/Tunables/Characterization/selected/tune")
     publisher = topic.publish()
     publisher.set(option)
     return publisher
@@ -39,28 +50,28 @@ def pick_on_dashboard(option):
 
 def enable_test_mode(control):
     control.step_timing(seconds=0.5, autonomous=False, enabled=False)
-    DriverStationSim.setAutonomous(False)
-    DriverStationSim.setTest(True)
-    DriverStationSim.setEnabled(True)
+    DriverStationSim.set_robot_mode(hal.RobotMode.TELEOPERATED)
+    DriverStationSim.set_robot_mode(hal.RobotMode.UTILITY)
+    DriverStationSim.set_enabled(True)
     step(0.1)
 
 
 def hold_a(stick, held):
-    stick.setAButton(held)
-    stick.notifyNewData()
+    stick.set_a_button(held)
+    stick.notify_new_data()
 
 
 def press(stick, setter):
     setter(True)
-    stick.notifyNewData()
+    stick.notify_new_data()
     step(0.1)
     setter(False)
-    stick.notifyNewData()
+    stick.notify_new_data()
     step(0.1)
 
 
 def test_nothing_runs_until_a_is_held(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     publisher = pick_on_dashboard("Module check")
     with control.run_robot():
         enable_test_mode(control)
@@ -78,7 +89,7 @@ def test_nothing_runs_until_a_is_held(control, robot):
 
 
 def test_letting_go_of_a_stops_the_test(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     publisher = pick_on_dashboard("Wheel radius")
     with control.run_robot():
         enable_test_mode(control)
@@ -93,7 +104,7 @@ def test_letting_go_of_a_stops_the_test(control, robot):
 
 
 def test_drive_sysid_stops_when_a_is_let_go(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     publisher = pick_on_dashboard("SysId drive: dynamic forward")
     with control.run_robot():
         enable_test_mode(control)
@@ -107,26 +118,26 @@ def test_drive_sysid_stops_when_a_is_let_go(control, robot):
 
 
 def test_a_does_nothing_outside_test_mode(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     with control.run_robot():
         control.step_timing(seconds=0.5, autonomous=False, enabled=False)
-        DriverStationSim.setTest(False)  # teleop
-        DriverStationSim.setEnabled(True)
+        DriverStationSim.set_robot_mode(hal.RobotMode.TELEOPERATED)  # teleop
+        DriverStationSim.set_enabled(True)
         hold_a(stick, True)
         step(0.5)
         assert robot.characterization.running is None
 
 
 def test_b_and_left_bumper_step_through_the_tests(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     publisher = pick_on_dashboard("Module check")
     with control.run_robot():
         enable_test_mode(control)
         names = robot.characterization.names
         assert robot.characterization.selected_name == names[0]
-        press(stick, stick.setBButton)
+        press(stick, stick.set_b_button)
         assert robot.characterization.selected_name == names[1]
-        press(stick, stick.setLeftBumperButton)
-        press(stick, stick.setLeftBumperButton)
+        press(stick, stick.set_left_bumper_button)
+        press(stick, stick.set_left_bumper_button)
         assert robot.characterization.selected_name == names[-1]  # wraps around
     publisher.close()

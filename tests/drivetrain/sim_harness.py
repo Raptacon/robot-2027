@@ -30,7 +30,7 @@ import commands2
 import pytest
 import rev
 import wpilib
-from wpilib.simulation import DriverStationSim, isTimingPaused, stepTiming
+from wpilib.simulation import DriverStationSim, is_timing_paused, step_timing
 
 pytest.importorskip("phoenix6")
 
@@ -40,8 +40,6 @@ from sim.swerve_physics import CornerSim, SwervePhysics  # noqa: E402
 from sim.swerve_physics import DCMotor  # noqa: E402
 from subsystem.drivetrain.drivetrain_hardware import build_drivetrain  # noqa: E402
 from subsystem.drivetrain.io import module_io_spark  # noqa: E402
-from subsystem.drivetrain.io.gyro_io import GyroIO  # noqa: E402
-from subsystem.drivetrain.io.gyro_io_onboard import has_onboard_imu  # noqa: E402
 from subsystem.drivetrain.swerve_math import ChassisSpeeds  # noqa: E402
 
 LOOP_S = 0.02
@@ -62,30 +60,15 @@ def _shared_spark_max(can_id: int) -> rev.SparkMax:
 
 module_io_spark.make_spark_max = _shared_spark_max
 
-_navx: GyroIO | None = None
-
-
-def shared_gyro(config: RobotConfig = CONFIG) -> GyroIO | None:
-    """The NavX every test shares, or ``None`` on SystemCore (``build_drivetrain`` makes its IMU)."""
-    global _navx
-    if has_onboard_imu():
-        return None
-    pytest.importorskip("navx")
-    if _navx is None:
-        from subsystem.drivetrain.io.gyro_io_navx import GyroIONavX
-
-        _navx = GyroIONavX(config)
-    return _navx
-
 
 def _power_on(spark: rev.SparkMax) -> None:
     """Zero a reused SPARK MAX's simulator, as if the robot had just been switched on."""
-    spark.stopMotor()
-    spark_sim = rev.SparkMaxSim(spark, DCMotor.NEO(1))
-    spark_sim.setAppliedOutput(0.0)
-    spark_sim.setVelocity(0.0)
-    spark_sim.setPosition(0.0)
-    spark_sim.getRelativeEncoderSim().setPosition(0.0)
+    spark.stop_motor()
+    spark_sim = rev.SparkMaxSim(spark, DCMotor.neo(1))
+    spark_sim.set_applied_output(0.0)
+    spark_sim.set_velocity(0.0)
+    spark_sim.set_position(0.0)
+    spark_sim.get_relative_encoder_sim().set_position(0.0)
 
 
 def angle_error(a: float, b: float) -> float:
@@ -119,7 +102,7 @@ class SimDrive:
         enabled: bool = True,
         **physics_options,
     ) -> None:
-        self.drivetrain = build_drivetrain(config, loop_period_s=LOOP_S, gyro=shared_gyro(config))
+        self.drivetrain = build_drivetrain(config, loop_period_s=LOOP_S)
         for module in self.drivetrain.modules:
             _power_on(module.io.drive)  # pyright: ignore[reportAttributeAccessIssue]
             _power_on(module.io.steer)  # pyright: ignore[reportAttributeAccessIssue]
@@ -128,8 +111,8 @@ class SimDrive:
         )
         self.robot_loop: Callable[[], None] = self.drivetrain.periodic
         self.set_enabled(enabled)
-        if isTimingPaused():
-            stepTiming(LOOP_S)  # let the NavX library read the new heading
+        if is_timing_paused():
+            step_timing(LOOP_S)  # let the NavX library read the new heading
         assert self.physics.wait_for_sensors(encoders=True, timeout_s=SENSOR_TIMEOUT_S), (
             "simulated sensors never reported"
         )
@@ -137,8 +120,8 @@ class SimDrive:
 
     def set_enabled(self, enabled: bool) -> None:
         """Enable or disable the simulated robot."""
-        DriverStationSim.setEnabled(enabled)
-        DriverStationSim.notifyNewData()
+        DriverStationSim.set_enabled(enabled)
+        DriverStationSim.notify_new_data()
 
     def loop(self, wait_for_encoders: bool | None = None) -> None:
         """Run one 20 ms loop: physics, then the robot code.
@@ -149,12 +132,12 @@ class SimDrive:
                 code uses them.
         """
         self.physics.step(LOOP_S)
-        if isTimingPaused():
+        if is_timing_paused():
             # After the physics: with paused timing the NavX library only
             # reads its simulator when simulated time moves on.
-            stepTiming(LOOP_S)
+            step_timing(LOOP_S)
         if wait_for_encoders is None:
-            wait_for_encoders = wpilib.RobotState.isDisabled()
+            wait_for_encoders = wpilib.RobotState.is_disabled()
         # A slow CI machine can take a while; failing here beats running the
         # robot code on last loop's readings and failing somewhere confusing.
         assert self.physics.wait_for_sensors(encoders=wait_for_encoders, timeout_s=SENSOR_TIMEOUT_S), (
@@ -173,8 +156,8 @@ class SimDrive:
         """Stop the motors and let go of the drivetrain, ready for the next :class:`SimDrive`."""
         if "drivetrain" not in self.__dict__:
             return  # already closed
-        commands2.CommandScheduler.getInstance().cancelAll()
-        commands2.CommandScheduler.resetInstance()  # it holds the drivetrain subsystem
+        commands2.CommandScheduler.get_instance().cancel_all()
+        commands2.CommandScheduler.reset_instance()  # it holds the drivetrain subsystem
         for module in self.drivetrain.modules:
             module.stop()
         self.__dict__.clear()

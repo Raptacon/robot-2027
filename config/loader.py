@@ -57,9 +57,9 @@ ROBOT_NAME_TOPIC = "/robot/name"
 
 class _RobotName:
     # ntproperty links this attribute to a NetworkTables value.
-    # persistent=True saves it on the robot; writeDefault=False means the
+    # persistent=True saves it on the robot; write_default=False means the
     # default is only used when nothing is saved yet.
-    value = ntproperty(ROBOT_NAME_TOPIC, DEFAULT_ROBOT, writeDefault=False, persistent=True)
+    value = ntproperty(ROBOT_NAME_TOPIC, DEFAULT_ROBOT, write_default=False, persistent=True)
 
 
 _ROBOT_NAME = _RobotName()

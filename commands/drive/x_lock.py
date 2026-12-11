@@ -11,7 +11,7 @@ Example:
 
     .. code-block:: python
 
-        factory.getButton("drivetrain.x_lock").whileTrue(XLock(drivetrain))
+        factory.get_button("drivetrain.x_lock").while_true(XLock(drivetrain))
 """
 
 import commands2
@@ -29,7 +29,7 @@ class XLock(commands2.Command):
     def __init__(self, drivetrain: Drivetrain) -> None:
         super().__init__()
         self.drivetrain = drivetrain
-        self.addRequirements(drivetrain)
+        self.add_requirements(drivetrain)
 
     def execute(self) -> None:
         self.drivetrain.lock_wheels_x()

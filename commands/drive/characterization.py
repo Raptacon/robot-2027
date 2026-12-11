@@ -209,10 +209,10 @@ class WheelRadiusCharacterization(commands2.Command):
         self._at_speed_s = 0.0
         self._start_heading: float | None = None
         self._start_distances: list[float] = []
-        table = ntcore.NetworkTableInstance.getDefault().getTable("/Characterization/WheelRadius")
-        self._radius_pub = table.getDoubleTopic("radius_m").publish()
-        self._radius_in_pub = table.getDoubleTopic("radius_in").publish()
-        self.addRequirements(drivetrain)
+        table = ntcore.NetworkTableInstance.get_default().get_table("/Characterization/WheelRadius")
+        self._radius_pub = table.get_double_topic("radius_m").publish()
+        self._radius_in_pub = table.get_double_topic("radius_in").publish()
+        self.add_requirements(drivetrain)
 
     def initialize(self) -> None:
         self._omega = 0.0
@@ -230,7 +230,7 @@ class WheelRadiusCharacterization(commands2.Command):
             self._start_heading = self.drivetrain.heading_rad
             self._start_distances = [m.distance_m for m in self.drivetrain.modules]
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         if self._start_heading is None:
             return False
         return abs(self.drivetrain.heading_rad - self._start_heading) >= self.turns * math.tau
@@ -314,15 +314,15 @@ class SteerStepTest(commands2.Command):
         self._settled_at: list[float | None] = []
         self._step_settle: list[list[float]] = []
         self._step_overshoot: list[float] = []
-        nt = ntcore.NetworkTableInstance.getDefault()
+        nt = ntcore.NetworkTableInstance.get_default()
         self._pubs = {
             c.name: (
-                nt.getDoubleTopic(f"/Characterization/SteerStep/{c.name}/settleTime_s").publish(),
-                nt.getDoubleTopic(f"/Characterization/SteerStep/{c.name}/overshoot_deg").publish(),
+                nt.get_double_topic(f"/Characterization/SteerStep/{c.name}/settleTime_s").publish(),
+                nt.get_double_topic(f"/Characterization/SteerStep/{c.name}/overshoot_deg").publish(),
             )
             for c in drivetrain.config.corners
         }
-        self.addRequirements(drivetrain)
+        self.add_requirements(drivetrain)
 
     def target_rad(self, step: int) -> float:
         """The target angle for step number ``step`` (0, 1, 2, ...), radians."""
@@ -372,7 +372,7 @@ class SteerStepTest(commands2.Command):
         for i, settled in enumerate(self._settled_at):
             self._step_settle[i].append(math.inf if settled is None else settled)
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         return self._elapsed_s >= self.STEPS * self.STEP_S
 
     def end(self, interrupted: bool) -> None:
@@ -393,7 +393,7 @@ class SteerStepTest(commands2.Command):
             overshoot_pub.set(overshoot)
             log.info("Steer step %s: settles in %.3f s, overshoot %.1f deg", corner.name, settle, overshoot)
 
-    def runsWhenDisabled(self) -> bool:
+    def runs_when_disabled(self) -> bool:
         return False
 
 

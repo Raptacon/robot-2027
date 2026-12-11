@@ -7,10 +7,8 @@ the angle the robot has turned, counterclockwise-positive when seen from
 above.
 
 Which gyro?
-    On SystemCore we use its built-in IMU; on a roboRIO we use a NavX. Each
-    has its own implementation of this interface, so the drive code is the
-    same on both, and adding another gyro later means adding one
-    implementation file and changing the robot config.
+    We use SystemCore's built-in IMU. Adding another gyro later means
+    adding one implementation of this interface and changing the robot config.
 
 Example:
     ``build_gyro`` picks the right one for the controller (needs the

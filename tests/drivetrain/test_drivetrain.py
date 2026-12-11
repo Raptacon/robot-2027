@@ -18,7 +18,6 @@ those checks are in test_module.py, on the module alone.
 import doctest
 import importlib
 import math
-import time
 
 import pytest
 
@@ -26,8 +25,9 @@ from config.module_presets import MK4I_L3
 from config.robots.swerve_test_bot import CONFIG
 from sim.swerve_physics import CornerSim
 from subsystem.drivetrain import drivetrain as drivetrain_module
+from subsystem.drivetrain.io.gyro_io import GyroInputs, GyroIO
 from subsystem.drivetrain.swerve_math import ChassisSpeeds
-from utils.wpimath_compat import Pose2d, Rotation2d
+from wpimath import Pose2d, Rotation2d
 
 
 def angle_error(a, b):
@@ -50,7 +50,7 @@ class TestDriftWhileRotating:
         truth = sim.true_pose
         assert truth.x_m > 4.0  # it really drove about 4.2 m
         pose = sim.drivetrain.pose
-        assert math.hypot(pose.X() - truth.x_m, pose.Y() - truth.y_m) < 0.01
+        assert math.hypot(pose.x - truth.x_m, pose.y - truth.y_m) < 0.01
         assert angle_error(pose.rotation().radians(), truth.heading_rad) < math.radians(0.5)
 
     @pytest.mark.xfail(
@@ -84,7 +84,7 @@ class TestDriftWhileRotating:
         # Config says L2, the modules really have L3: odometry under-reads.
         sim = sim_drive(corners={c.name: CornerSim(actual_preset=MK4I_L3) for c in CONFIG.corners})
         sim.run(2.0, ChassisSpeeds(1.0, 0.0, 0.0))
-        assert sim.true_pose.x_m / sim.drivetrain.pose.X() == pytest.approx(6.75 / 6.12, rel=0.02)
+        assert sim.true_pose.x_m / sim.drivetrain.pose.x == pytest.approx(6.75 / 6.12, rel=0.02)
 
 
 class TestSeedingAndHealth:
@@ -128,25 +128,36 @@ class TestSeedingAndHealth:
         assert math.hypot(sim.true_pose.x_m, sim.true_pose.y_m) < 1e-6
 
 
+class DroppableGyro(GyroIO):
+    """Wraps a gyro so a test can unplug it. Tests written by Claude."""
+
+    def __init__(self, inner: GyroIO) -> None:
+        self.inner = inner
+        self.connected = True
+
+    def update_inputs(self, inputs: GyroInputs) -> None:
+        self.inner.update_inputs(inputs)
+        if not self.connected:
+            inputs.connected = False
+
+
 class TestHeading:
     def test_gyro_dropout_keeps_heading_continuous(self, sim_drive):
+        # The SystemCore IMU is part of the controller and can't be unplugged,
+        # so a wrapper makes the gyro report "not connected" (a CAN gyro would).
         sim = sim_drive()
+        gyro = DroppableGyro(sim.drivetrain.gyro)
+        sim.drivetrain.gyro = gyro
         spin = ChassisSpeeds(0, 0, 1.0)
         sim.run(1.0, spin)
-        sim.physics.gyro_connected = False  # gyro unplugged mid-match
-        # The NavX library takes a moment (about 0.3 s of real time) to
-        # notice; the heading is frozen until then, like on the real robot.
-        # Run loops at real-time pace so its clock gets there.
-        deadline = time.monotonic() + 3.0
-        while sim.drivetrain.gyro_inputs.connected and time.monotonic() < deadline:
-            sim.run(0.02, spin)
-            time.sleep(0.02)
+        gyro.connected = False  # gyro unplugged mid-match
+        sim.run(0.02, spin)
         assert not sim.drivetrain.gyro_inputs.connected
         error_when_noticed = sim.drivetrain.heading_rad - sim.true_pose.heading_rad
         sim.run(1.0, spin)  # now the wheels keep the heading going
         error = sim.drivetrain.heading_rad - sim.true_pose.heading_rad
         assert abs(error - error_when_noticed) < math.radians(3)
-        sim.physics.gyro_connected = True  # and back: no jump
+        gyro.connected = True  # and back: no jump
         sim.run(0.5, spin)
         assert sim.drivetrain.gyro_inputs.connected
         after = sim.drivetrain.heading_rad - sim.true_pose.heading_rad
@@ -164,7 +175,7 @@ class TestHeading:
         sim.drivetrain.reset_pose(Pose2d(3.0, 2.0, Rotation2d(math.pi)))
         sim.run(0.02)
         pose = sim.drivetrain.pose
-        assert (pose.X(), pose.Y()) == pytest.approx((3.0, 2.0), abs=0.05)
+        assert (pose.x, pose.y) == pytest.approx((3.0, 2.0), abs=0.05)
         assert angle_error(pose.rotation().radians(), math.pi) < math.radians(2)
 
 
@@ -173,7 +184,6 @@ class TestHeading:
     [
         "subsystem.drivetrain.swerve_math",
         "sim.motor_plant",
-        "utils.wpimath_compat",
         "utils.alerts",
         "config.robot_config",
     ],

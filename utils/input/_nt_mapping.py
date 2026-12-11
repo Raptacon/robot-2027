@@ -107,17 +107,17 @@ class NtMappingMixin:
         if param in self._custom_nt_maps:
             self.unmap(param)
 
-        inst = ntcore.NetworkTableInstance.getDefault()
-        entry = inst.getEntry(nt_path)
+        inst = ntcore.NetworkTableInstance.get_default()
+        entry = inst.get_entry(nt_path)
 
         # Write current value as default if entry doesn't exist yet
         current_value = self._get_param_value(param)
         if expected_type is float:
             if not entry.exists():
-                entry.setDouble(float(current_value))
+                entry.set_double(float(current_value))
         elif expected_type is bool:
             if not entry.exists():
-                entry.setBoolean(bool(current_value))
+                entry.set_boolean(bool(current_value))
 
         self._custom_nt_maps[param] = (nt_path, entry, expected_type)
         log.info("Mapped '%s' -> NT '%s'", param, nt_path)
@@ -165,10 +165,10 @@ class NtMappingMixin:
         for param, (_nt_path, entry, expected_type) in self._custom_nt_maps.items():
             current = self._get_param_value(param)
             if expected_type is float:
-                nt_val = entry.getDouble(float(current))
+                nt_val = entry.get_double(float(current))
                 if nt_val != current:
                     self._set_param_value(param, nt_val)
             elif expected_type is bool:
-                nt_val = entry.getBoolean(bool(current))
+                nt_val = entry.get_boolean(bool(current))
                 if nt_val != current:
                     self._set_param_value(param, nt_val)

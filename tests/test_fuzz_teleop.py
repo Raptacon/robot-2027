@@ -60,10 +60,11 @@ How it detects crashes:
     - robot.py's callAndCatch method re-raises exceptions in sim mode,
       so any crash in teleopPeriodic/robotPeriodic becomes a test failure.
     - pyfrc's reraise fixture catches exceptions from the robot thread.
-    - pyfrc.isolated = true (in pyproject.toml) runs each test in its own
+    - isolated testing (in pyproject.toml) runs each test in its own
       process so tests can't interfere with each other.
 """
 
+import hal
 import random
 from dataclasses import dataclass, field
 
@@ -76,6 +77,20 @@ from robot import MyRobot
 # Step slightly under the robot's periodic period to avoid triggering
 # loop overrun detection (which fires at exactly the period boundary).
 _STEP_PERIOD = (MyRobot.kDefaultPeriod / 1000) - 0.001
+
+
+POV_DIRECTIONS = {
+    -1: wpilib.POVDirection.CENTER,
+    0: wpilib.POVDirection.UP,
+    45: wpilib.POVDirection.UP_RIGHT,
+    90: wpilib.POVDirection.RIGHT,
+    135: wpilib.POVDirection.DOWN_RIGHT,
+    180: wpilib.POVDirection.DOWN,
+    225: wpilib.POVDirection.DOWN_LEFT,
+    270: wpilib.POVDirection.LEFT,
+    315: wpilib.POVDirection.UP_LEFT,
+}
+"""A POV angle in degrees (-1 for none) as the 2027 simulator wants it."""
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +131,16 @@ class ControllerInputs:
     pov: int = -1
 
 
+def connect(stick: XboxControllerSim) -> XboxControllerSim:
+    """Declare the controller's 6 axes, 15 buttons (2027 Xbox layout) and 1 POV, so the robot sees it as connected."""
+    stick.set_axes_available(6)
+    stick.set_axes_maximum_index(5)
+    stick.set_buttons_available(15)
+    stick.set_buttons_maximum_index(14)
+    stick.set_povs_available(1)
+    return stick
+
+
 def apply_inputs(sim: XboxControllerSim, inputs: ControllerInputs):
     """Push a ControllerInputs snapshot into the simulated Xbox controller.
 
@@ -123,26 +148,26 @@ def apply_inputs(sim: XboxControllerSim, inputs: ControllerInputs):
     real controller, but done in code. The sim object talks to the same
     WPILib layer that the real XboxController reads from.
     """
-    sim.setLeftX(inputs.left_x)
-    sim.setLeftY(inputs.left_y)
-    sim.setRightX(inputs.right_x)
-    sim.setRightY(inputs.right_y)
-    sim.setLeftTriggerAxis(inputs.left_trigger)
-    sim.setRightTriggerAxis(inputs.right_trigger)
+    sim.set_left_x(inputs.left_x)
+    sim.set_left_y(inputs.left_y)
+    sim.set_right_x(inputs.right_x)
+    sim.set_right_y(inputs.right_y)
+    sim.set_left_trigger(inputs.left_trigger)
+    sim.set_right_trigger(inputs.right_trigger)
 
-    sim.setAButton(inputs.a)
-    sim.setBButton(inputs.b)
-    sim.setXButton(inputs.x)
-    sim.setYButton(inputs.y)
-    sim.setLeftBumperButton(inputs.left_bumper)
-    sim.setRightBumperButton(inputs.right_bumper)
-    sim.setBackButton(inputs.back)
-    sim.setStartButton(inputs.start)
-    sim.setLeftStickButton(inputs.left_stick)
-    sim.setRightStickButton(inputs.right_stick)
+    sim.set_a_button(inputs.a)
+    sim.set_b_button(inputs.b)
+    sim.set_x_button(inputs.x)
+    sim.set_y_button(inputs.y)
+    sim.set_left_bumper_button(inputs.left_bumper)
+    sim.set_right_bumper_button(inputs.right_bumper)
+    sim.set_view_button(inputs.back)
+    sim.set_menu_button(inputs.start)
+    sim.set_left_stick_button(inputs.left_stick)
+    sim.set_right_stick_button(inputs.right_stick)
 
-    sim.setPOV(0, inputs.pov)
-    sim.notifyNewData()
+    sim.set_pov(0, POV_DIRECTIONS[inputs.pov])
+    sim.notify_new_data()
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +330,7 @@ def _run_fuzz(
     )
 
     # Create sim controllers for each port
-    sims = [XboxControllerSim(port) for port in range(num_controllers)]
+    sims = [connect(XboxControllerSim(port)) for port in range(num_controllers)]
 
     with control.run_robot():
         # Phase 1: Disabled warm-up
@@ -315,14 +340,14 @@ def _run_fuzz(
         if not skip_auto:
             control.step_timing(seconds=1.0, autonomous=True, enabled=True)
 
-        # Transition to teleop — we use raw stepTiming here (and in the fuzz
+        # Transition to teleop — we use raw step_timing here (and in the fuzz
         # loop below) instead of control.step_timing because we need per-tick
         # control to inject different random inputs each cycle. control.step_timing
         # steps multiple ticks at once with no per-tick callback.
-        DriverStationSim.setAutonomous(False)
-        DriverStationSim.setEnabled(True)
-        DriverStationSim.notifyNewData()
-        wpilib.simulation.stepTiming(_STEP_PERIOD)
+        DriverStationSim.set_robot_mode(hal.RobotMode.TELEOPERATED)
+        DriverStationSim.set_enabled(True)
+        DriverStationSim.notify_new_data()
+        wpilib.simulation.step_timing(_STEP_PERIOD)
 
         # Phase 3: Teleop fuzz
         for cycle in range(cycles):
@@ -330,8 +355,8 @@ def _run_fuzz(
             for sim, inputs in zip(sims, inputs_list):
                 apply_inputs(sim, inputs)
 
-            DriverStationSim.notifyNewData()
-            wpilib.simulation.stepTiming(_STEP_PERIOD)
+            DriverStationSim.notify_new_data()
+            wpilib.simulation.step_timing(_STEP_PERIOD)
 
             assert control.robot_is_alive, f"Robot died during teleop fuzz cycle {cycle} (seed={seed})"
 

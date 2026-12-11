@@ -251,7 +251,7 @@ class RobotConfig:
         steer_sysid: How hard the steer SysId test pushes (:data:`STEER_SYSID`).
         systemcore_imu_mount: How SystemCore is mounted on the robot, for its
             built-in IMU: ``"flat"``, ``"landscape"`` or ``"portrait"``
-            (WPILib's ``OnboardIMU.MountOrientation``). Not used on a roboRIO.
+            (WPILib's ``OnboardIMU.MountOrientation``).
 
     The properties below are worked out from these values, so they always
     agree with each other. Don't copy them into the config by hand.

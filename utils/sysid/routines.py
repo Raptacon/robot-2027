@@ -85,7 +85,7 @@ class SysIdTests:
         self.mechanism = mechanism
         self.period_s = period_s
         self.fit_ka = fit_ka
-        self.log_to_wpilog = wpilib.RobotBase.isReal() if log_to_wpilog is None else log_to_wpilog
+        self.log_to_wpilog = wpilib.RobotBase.is_real() if log_to_wpilog is None else log_to_wpilog
         self.runs: list[list[Reading]] = []
         self.estimate: FeedforwardFit | None = None
         self.tunable = TunableSettings(mechanism.name, mechanism.settings)
@@ -93,12 +93,12 @@ class SysIdTests:
         self._settings = mechanism.settings
         # Where the running test started, for the travel limit.
         self._start_position = 0.0
-        table = ntcore.NetworkTableInstance.getDefault().getTable(f"/Characterization/{mechanism.name}/estimate")
-        self._ks_pub = table.getDoubleTopic("ks").publish()
-        self._kv_pub = table.getDoubleTopic("kv").publish()
-        self._ka_pub = table.getDoubleTopic("ka").publish()
-        self._kg_pub = table.getDoubleTopic("kg").publish()
-        self._r2_pub = table.getDoubleTopic("rSquared").publish()
+        table = ntcore.NetworkTableInstance.get_default().get_table(f"/Characterization/{mechanism.name}/estimate")
+        self._ks_pub = table.get_double_topic("ks").publish()
+        self._kv_pub = table.get_double_topic("kv").publish()
+        self._ka_pub = table.get_double_topic("ka").publish()
+        self._kg_pub = table.get_double_topic("kg").publish()
+        self._r2_pub = table.get_double_topic("rSquared").publish()
 
     # -- Commands -----------------------------------------------------------
 
@@ -123,7 +123,7 @@ class SysIdTests:
             A command that settles, runs the test, then updates the estimate.
         """
         return self._deferred(
-            lambda routine: routine.dynamic(_direction(forward)).withTimeout(self._settings.dynamic_timeout_s),
+            lambda routine: routine.dynamic(_direction(forward)).with_timeout(self._settings.dynamic_timeout_s),
             forward,
             dynamic=True,
         )
@@ -135,7 +135,7 @@ class SysIdTests:
             self.quasistatic(False),
             self.dynamic(True),
             self.dynamic(False),
-        ).withName(f"SysId {self.mechanism.name}: all four tests")
+        ).with_name(f"SysId {self.mechanism.name}: all four tests")
 
     def commands(self) -> dict[str, commands2.Command]:
         """Every test as a new command, by name, for a dashboard chooser."""
@@ -160,17 +160,17 @@ class SysIdTests:
 
         kind = "dynamic" if dynamic else "quasistatic"
         direction = "forward" if forward else "reverse"
-        return commands2.DeferredCommand(build, self.mechanism.subsystem).withName(
+        return commands2.DeferredCommand(build, self.mechanism.subsystem).with_name(
             f"SysId {self.mechanism.name}: {kind} {direction}"
         )
 
     def _routine(self, settings: SysIdSettings) -> SysIdRoutine:
         config = SysIdRoutine.Config(
-            rampRate=settings.ramp_volts_per_s,
-            stepVoltage=settings.step_volts,
+            ramp_rate=settings.ramp_volts_per_s,
+            step_voltage=settings.step_volts,
             timeout=settings.timeout_s,
             # In simulation, keep the test state out of the wpilog too.
-            recordState=None if self.log_to_wpilog else (lambda state: None),
+            record_state=None if self.log_to_wpilog else (lambda state: None),
         )
         return SysIdRoutine(
             config, SysIdRoutine.Mechanism(self._drive, self._log, self.mechanism.subsystem, self.mechanism.name)
@@ -182,13 +182,13 @@ class SysIdTests:
         subsystem = self.mechanism.subsystem
         settle = self._settings.settle_s
         return (
-            subsystem.runOnce(lambda: self.runs.append([]))
-            .andThen(subsystem.run(lambda: self._drive(0.0)).withTimeout(settle))
-            .andThen(subsystem.runOnce(self._mark_start))
-            .andThen(test.until(lambda: self._at_limit(forward)))
-            .andThen(subsystem.run(lambda: self._drive(0.0)).withTimeout(PAUSE_BETWEEN_TESTS_S))
-            .finallyDo(lambda interrupted: self._update_estimate())
-            .withName(test.getName())
+            subsystem.run_once(lambda: self.runs.append([]))
+            .and_then(subsystem.run(lambda: self._drive(0.0)).with_timeout(settle))
+            .and_then(subsystem.run_once(self._mark_start))
+            .and_then(test.until(lambda: self._at_limit(forward)))
+            .and_then(subsystem.run(lambda: self._drive(0.0)).with_timeout(PAUSE_BETWEEN_TESTS_S))
+            .finally_do(lambda interrupted: self._update_estimate())
+            .with_name(test.get_name())
         )
 
     def _mark_start(self) -> None:
@@ -218,7 +218,7 @@ class SysIdTests:
         if self.mechanism.angular:
             # WPILib logs turning mechanisms in rotations, so the SysId app's
             # kV and kA are per rotation: divide them by 2 pi for radians.
-            motor.angularPosition(reading.position / math.tau).angularVelocity(reading.velocity / math.tau)
+            motor.angular_position(reading.position / math.tau).angular_velocity(reading.velocity / math.tau)
         else:
             motor.position(reading.position).velocity(reading.velocity)
 
@@ -247,4 +247,4 @@ class SysIdTests:
 
 
 def _direction(forward: bool) -> SysIdRoutine.Direction:
-    return SysIdRoutine.Direction.kForward if forward else SysIdRoutine.Direction.kReverse
+    return SysIdRoutine.Direction.FORWARD if forward else SysIdRoutine.Direction.REVERSE

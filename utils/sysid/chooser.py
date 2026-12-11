@@ -22,30 +22,24 @@ Example:
 """
 
 import logging
-from collections.abc import Callable
 
 import commands2
-import ntcore
 import wpilib
 from commands2.button import Trigger
 
+from utils.dashboard import Choice
 from utils.sysid.routines import SysIdTests
 from utils.sysid.tunable import TunableSettings
 
 log = logging.getLogger(__name__)
 
 DASHBOARD_KEY = "Characterization"
-"""The chooser's name on the dashboard (under ``/SmartDashboard/``)."""
+"""The chooser's name on the dashboard (under ``/Tunables/``)."""
 
 
 def is_test_enabled() -> bool:
-    """``True`` while the robot is enabled in test mode.
-
-    RobotPy 2027 replaces test mode with "op modes", so this is always
-    ``False`` there until the op mode move.
-    """
-    is_test: Callable[[], bool] | None = getattr(wpilib.RobotState, "isTest", None)
-    return is_test is not None and is_test() and wpilib.RobotState.isEnabled()
+    """``True`` while the robot is enabled in test mode (``utility`` mode in RobotPy 2027)."""
+    return wpilib.RobotState.is_utility_enabled()
 
 
 class CharacterizationChooser:
@@ -61,18 +55,12 @@ class CharacterizationChooser:
     """
 
     def __init__(self, default_name: str, default_command: commands2.Command) -> None:
-        self._chooser = wpilib.SendableChooser()
+        self._choice = Choice(DASHBOARD_KEY, default_name)
         self._commands: dict[str, commands2.Command] = {default_name: default_command}
         self._default_name = default_name
-        self._chooser.setDefaultOption(default_name, default_name)
-        self.names = [default_name]
+        self.names = self._choice.options
         self.running: commands2.Command | None = None
         self._tunables: list[TunableSettings] = []
-        self._selected_pub = (
-            ntcore.NetworkTableInstance.getDefault()
-            .getStringTopic(f"/SmartDashboard/{DASHBOARD_KEY}/selected")
-            .publish()
-        )
 
     def add(self, name: str, command: commands2.Command) -> None:
         """Add an option.
@@ -84,8 +72,7 @@ class CharacterizationChooser:
         if name in self._commands:
             raise ValueError(f"Characterization chooser already has {name!r}")
         self._commands[name] = command
-        self._chooser.addOption(name, name)
-        self.names.append(name)
+        self._choice.add(name)
 
     def add_sysid(self, tests: SysIdTests) -> None:
         """Add a mechanism's SysId tests, named like ``"SysId drive: dynamic forward"``."""
@@ -104,7 +91,7 @@ class CharacterizationChooser:
     @property
     def selected_name(self) -> str:
         """The name of the option picked on the dashboard (or with the controller)."""
-        return self._chooser.getSelected() or self._default_name
+        return self._choice.selected()
 
     def selected(self) -> commands2.Command:
         """The command for the picked option."""
@@ -120,7 +107,7 @@ class CharacterizationChooser:
         """
         if name not in self._commands:
             raise KeyError(f"No characterization option named {name!r}")
-        self._selected_pub.set(name)
+        self._choice.pick(name)
         log.info("Characterization: picked %r", name)
 
     def step(self, offset: int) -> None:
@@ -153,15 +140,15 @@ class CharacterizationChooser:
         # Stop when the button is let go, and also if test mode ends while
         # it is still held.
         held = run.and_(in_test)
-        held.onTrue(commands2.InstantCommand(self.start))
-        held.onFalse(commands2.InstantCommand(self.stop).ignoringDisable(True))
+        held.on_true(commands2.InstantCommand(self.start))
+        held.on_false(commands2.InstantCommand(self.stop).ignoring_disable(True))
         if next_option is not None:
-            next_option.and_(in_test).onTrue(commands2.InstantCommand(lambda: self.step(1)))
+            next_option.and_(in_test).on_true(commands2.InstantCommand(lambda: self.step(1)))
         if previous_option is not None:
-            previous_option.and_(in_test).onTrue(commands2.InstantCommand(lambda: self.step(-1)))
+            previous_option.and_(in_test).on_true(commands2.InstantCommand(lambda: self.step(-1)))
 
     def publish(self) -> None:
         """Show the chooser on the dashboard as ``Characterization``, and each SysId preset chooser."""
-        wpilib.SmartDashboard.putData(DASHBOARD_KEY, self._chooser)
+        self._choice.publish()
         for tunable in self._tunables:
             tunable.publish()

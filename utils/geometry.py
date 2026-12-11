@@ -9,7 +9,7 @@ Provides:
 The actual robot-specific values live in constants/robot_geometry.py.
 """
 
-from wpimath.geometry import (
+from wpimath import (
     Pose3d,
     Rotation3d,
     Transform3d,
@@ -56,7 +56,7 @@ def transform_from_inches(
     c = INCHES_TO_METERS
     return Transform3d(
         Translation3d(x_in * c, y_in * c, z_in * c),
-        Rotation3d.fromDegrees(roll_deg, -pitch_up_deg, yaw_deg),
+        Rotation3d.from_degrees(roll_deg, -pitch_up_deg, yaw_deg),
     )
 
 
@@ -72,7 +72,7 @@ def chain_transforms(*transforms: Transform3d) -> Transform3d:
     """
     result = Pose3d()
     for tf in transforms:
-        result = result.transformBy(tf)
+        result = result.transform_by(tf)
     return Transform3d(Pose3d(), result)
 
 
@@ -133,9 +133,9 @@ class CameraGeometry:
             "pitch_deg": self._pitch_up_deg,
             "yaw_deg": self._yaw_deg,
             "fov_deg": self.fov_deg,
-            "x_meters": round(t.X(), 4),
-            "y_meters": round(t.Y(), 4),
-            "z_meters": round(t.Z(), 4),
+            "x_meters": round(t.x, 4),
+            "y_meters": round(t.y, 4),
+            "z_meters": round(t.z, 4),
             "wpi_rotation_deg": {
                 "roll": self._roll_deg,
                 "pitch": -self._pitch_up_deg,
@@ -241,17 +241,17 @@ class MechanismMount:
             "name": self.name,
             "type": self.type,
             "parent": self.parent_name,
-            "x_inches": round(t.X() / c, 2),
-            "y_inches": round(t.Y() / c, 2),
-            "z_inches": round(t.Z() / c, 2),
+            "x_inches": round(t.x / c, 2),
+            "y_inches": round(t.y / c, 2),
+            "z_inches": round(t.z / c, 2),
             "yaw_deg": round(r.z_degrees, 2),
             "width_inches": round(self.width_m / c, 2),
             "length_inches": round(self.length_m / c, 2),
             "radius_inches": round(self.radius_m / c, 2),
             "color": self.color,
-            "x_meters": round(t.X(), 4),
-            "y_meters": round(t.Y(), 4),
-            "z_meters": round(t.Z(), 4),
+            "x_meters": round(t.x, 4),
+            "y_meters": round(t.y, 4),
+            "z_meters": round(t.z, 4),
             "width_meters": round(self.width_m, 4),
             "length_meters": round(self.length_m, 4),
             "radius_meters": round(self.radius_m, 4),

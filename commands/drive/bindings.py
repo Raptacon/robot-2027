@@ -44,7 +44,6 @@ Example:
 """
 
 import commands2
-import wpilib
 from commands2.button import Trigger
 
 from commands.drive.calibrate_offsets import CalibrateOffsets
@@ -54,6 +53,7 @@ from commands.drive.teleop_drive import TeleopDrive, TeleopSettings
 from commands.drive.x_lock import XLock
 from subsystem.drivetrain.drivetrain import Drivetrain
 from utils.input import InputFactory
+from utils.dashboard import button
 from utils.sysid.chooser import CharacterizationChooser
 
 SNAP_ACTIONS = {
@@ -78,10 +78,10 @@ def bind_driver_controls(
     Returns:
         The TeleopDrive command, so tests and the dashboard can look at it.
     """
-    translate_x = factory.getAnalog("drivetrain.translate_x")
-    translate_y = factory.getAnalog("drivetrain.translate_y")
-    rotate = factory.getAnalog("drivetrain.rotate")
-    robot_relative = factory.getButton("drivetrain.robot_relative")
+    translate_x = factory.get_analog("drivetrain.translate_x")
+    translate_y = factory.get_analog("drivetrain.translate_y")
+    rotate = factory.get_analog("drivetrain.rotate")
+    robot_relative = factory.get_button("drivetrain.robot_relative")
 
     teleop = TeleopDrive(
         drivetrain,
@@ -93,15 +93,15 @@ def bind_driver_controls(
         robot_relative=robot_relative.get,
         settings=settings,
     )
-    drivetrain.setDefaultCommand(teleop)
+    drivetrain.set_default_command(teleop)
 
-    factory.getButton("drivetrain.slow_toggle").onTrue(commands2.InstantCommand(teleop.toggle_slow))
-    factory.getButton("drivetrain.reset_heading").onTrue(commands2.InstantCommand(teleop.reset_heading))
-    factory.getButton("drivetrain.x_lock").whileTrue(XLock(drivetrain))
+    factory.get_button("drivetrain.slow_toggle").on_true(commands2.InstantCommand(teleop.toggle_slow))
+    factory.get_button("drivetrain.reset_heading").on_true(commands2.InstantCommand(teleop.reset_heading))
+    factory.get_button("drivetrain.x_lock").while_true(XLock(drivetrain))
     for action, degrees in SNAP_ACTIONS.items():
-        factory.getButton(action).onTrue(commands2.InstantCommand(lambda d=degrees: teleop.snap_heading(d)))
-    factory.getButton("drivetrain.cancel_all").onTrue(
-        commands2.InstantCommand(commands2.CommandScheduler.getInstance().cancelAll)
+        factory.get_button(action).on_true(commands2.InstantCommand(lambda d=degrees: teleop.snap_heading(d)))
+    factory.get_button("drivetrain.cancel_all").on_true(
+        commands2.InstantCommand(commands2.CommandScheduler.get_instance().cancel_all)
     )
     return teleop
 
@@ -128,9 +128,9 @@ def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain) -> Charact
     chooser.publish()
     # Trigger(button.get) keeps working if the buttons are remapped at runtime.
     chooser.bind(
-        run=Trigger(factory.getButton("characterization.run_test").get),
-        next_option=Trigger(factory.getButton("characterization.next_test").get),
-        previous_option=Trigger(factory.getButton("characterization.previous_test").get),
+        run=Trigger(factory.get_button("characterization.run_test").get),
+        next_option=Trigger(factory.get_button("characterization.next_test").get),
+        previous_option=Trigger(factory.get_button("characterization.previous_test").get),
     )
-    wpilib.SmartDashboard.putData("Characterization/Calibrate offsets", CalibrateOffsets(drivetrain))
+    button("Characterization/Calibrate offsets", CalibrateOffsets(drivetrain))
     return chooser

@@ -20,16 +20,16 @@ import wpilib
 # cause missed events.
 
 BUTTON_ACCESSORS: dict[str, Callable[[wpilib.XboxController], bool]] = {
-    "a_button": lambda c: c.getAButton(),
-    "b_button": lambda c: c.getBButton(),
-    "x_button": lambda c: c.getXButton(),
-    "y_button": lambda c: c.getYButton(),
-    "left_bumper": lambda c: c.getLeftBumper(),
-    "right_bumper": lambda c: c.getRightBumper(),
-    "back_button": lambda c: c.getBackButton(),
-    "start_button": lambda c: c.getStartButton(),
-    "left_stick_button": lambda c: c.getLeftStickButton(),
-    "right_stick_button": lambda c: c.getRightStickButton(),
+    "a_button": lambda c: c.get_a_button(),
+    "b_button": lambda c: c.get_b_button(),
+    "x_button": lambda c: c.get_x_button(),
+    "y_button": lambda c: c.get_y_button(),
+    "left_bumper": lambda c: c.get_left_bumper_button(),
+    "right_bumper": lambda c: c.get_right_bumper_button(),
+    "back_button": lambda c: c.get_view_button(),
+    "start_button": lambda c: c.get_menu_button(),
+    "left_stick_button": lambda c: c.get_left_stick_button(),
+    "right_stick_button": lambda c: c.get_right_stick_button(),
 }
 
 
@@ -37,37 +37,43 @@ BUTTON_ACCESSORS: dict[str, Callable[[wpilib.XboxController], bool]] = {
 # Each maps input_name -> callable(controller) -> float
 
 AXIS_ACCESSORS: dict[str, Callable[[wpilib.XboxController], float]] = {
-    "left_stick_x": lambda c: c.getLeftX(),
-    "left_stick_y": lambda c: c.getLeftY(),
-    "right_stick_x": lambda c: c.getRightX(),
-    "right_stick_y": lambda c: c.getRightY(),
-    "left_trigger": lambda c: c.getLeftTriggerAxis(),
-    "right_trigger": lambda c: c.getRightTriggerAxis(),
+    "left_stick_x": lambda c: c.get_left_x(),
+    "left_stick_y": lambda c: c.get_left_y(),
+    "right_stick_x": lambda c: c.get_right_x(),
+    "right_stick_y": lambda c: c.get_right_y(),
+    "left_trigger": lambda c: c.get_left_trigger(),
+    "right_trigger": lambda c: c.get_right_trigger(),
 }
 
 
 # --- POV (8) ---
-# Maps input_name -> angle in degrees (-1 = not pressed)
+# Maps input_name -> the WPILib POV direction it is.
 
-POV_ANGLE_MAP: dict[str, int] = {
-    "pov_up": 0,
-    "pov_up_right": 45,
-    "pov_right": 90,
-    "pov_down_right": 135,
-    "pov_down": 180,
-    "pov_down_left": 225,
-    "pov_left": 270,
-    "pov_up_left": 315,
+POV_DIRECTION_MAP: dict[str, wpilib.POVDirection] = {
+    "pov_up": wpilib.POVDirection.UP,
+    "pov_up_right": wpilib.POVDirection.UP_RIGHT,
+    "pov_right": wpilib.POVDirection.RIGHT,
+    "pov_down_right": wpilib.POVDirection.DOWN_RIGHT,
+    "pov_down": wpilib.POVDirection.DOWN,
+    "pov_down_left": wpilib.POVDirection.DOWN_LEFT,
+    "pov_left": wpilib.POVDirection.LEFT,
+    "pov_up_left": wpilib.POVDirection.UP_LEFT,
 }
+
+
+def _rumble_both(c: wpilib.XboxController, v: float) -> None:
+    hid = c.get_hid()
+    hid.set_rumble(wpilib.GenericHID.RumbleType.LEFT_RUMBLE, v)
+    hid.set_rumble(wpilib.GenericHID.RumbleType.RIGHT_RUMBLE, v)
 
 
 # --- Outputs (3) ---
 # Each maps output_name -> callable(controller, value) -> None
 
 OUTPUT_ACCESSORS: dict[str, Callable[[wpilib.XboxController, float], None]] = {
-    "rumble_left": lambda c, v: c.setRumble(wpilib.XboxController.RumbleType.kLeftRumble, v),
-    "rumble_right": lambda c, v: c.setRumble(wpilib.XboxController.RumbleType.kRightRumble, v),
-    "rumble_both": lambda c, v: c.setRumble(wpilib.XboxController.RumbleType.kBothRumble, v),
+    "rumble_left": lambda c, v: c.get_hid().set_rumble(wpilib.GenericHID.RumbleType.LEFT_RUMBLE, v),
+    "rumble_right": lambda c, v: c.get_hid().set_rumble(wpilib.GenericHID.RumbleType.RIGHT_RUMBLE, v),
+    "rumble_both": lambda c, v: _rumble_both(c, v),
 }
 
 
@@ -113,7 +119,7 @@ HID_CHANNEL: dict[str, int] = {
 
 # --- Aggregate sets (exported for use by validation.py) ---
 
-ALL_INPUT_NAMES: set[str] = set(BUTTON_ACCESSORS) | set(AXIS_ACCESSORS) | set(POV_ANGLE_MAP) | set(OUTPUT_ACCESSORS)
+ALL_INPUT_NAMES: set[str] = set(BUTTON_ACCESSORS) | set(AXIS_ACCESSORS) | set(POV_DIRECTION_MAP) | set(OUTPUT_ACCESSORS)
 
 
 def get_input_category(name: str) -> str | None:
@@ -126,7 +132,7 @@ def get_input_category(name: str) -> str | None:
         return "button"
     if name in AXIS_ACCESSORS:
         return "axis"
-    if name in POV_ANGLE_MAP:
+    if name in POV_DIRECTION_MAP:
         return "pov"
     if name in OUTPUT_ACCESSORS:
         return "output"

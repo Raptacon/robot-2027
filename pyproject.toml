@@ -1,12 +1,12 @@
 #
 # Use this configuration file to control what RobotPy packages are installed
-# on your RoboRIO
+# on the robot controller (SystemCore, RobotPy 2027 alpha, Python 3.15)
 #
 
 [tool.robotpy]
 
 # Version of robotpy this project depends on
-robotpy_version = "2026.2.2"
+robotpy_version = "2027.0.0a8"
 
 # Which extra RobotPy components should be installed
 # -> equivalent to `pip install robotpy[extra1, ...]
@@ -30,14 +30,12 @@ requires = [
     "numpy",
     "phoenix6",
     "robotpy-rev",
-    "robotpy-navx",
-    "robotpy-pathplannerlib",
     "pyyaml",
     "photonlibpy",
-    "robotpy-urcl",
 ]
 
-pyfrc.isolated = true
+[tool.robotpy.testing]
+isolated = true
 
 [tool.pytest.ini_options]
 # Exclude example directories from main test collection to avoid
@@ -51,7 +49,8 @@ addopts = "-m 'not graph'"
 
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+# Oldest Python either supported RobotPy line runs on (2027 needs 3.12+)
+target-version = "py312"
 extend-exclude = ["docs"]
 
 [tool.ruff.lint]
@@ -70,6 +69,6 @@ ignore = ["E731"]
 [tool.pyright]
 include = ["robot.py", "commands", "config", "subsystem", "utils", "tests"]
 exclude = ["**/__pycache__", "docs", "examples"]
-pythonVersion = "3.11"
+pythonVersion = "3.12"
 typeCheckingMode = "basic"
 reportMissingModuleSource = false

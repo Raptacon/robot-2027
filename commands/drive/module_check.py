@@ -52,7 +52,7 @@ class ModuleCheck(commands2.Command):
         super().__init__()
         self.drivetrain = drivetrain
         self._timer = wpilib.Timer()
-        self.addRequirements(drivetrain)
+        self.add_requirements(drivetrain)
 
     def target_degrees(self, elapsed_s: float) -> float:
         """The direction (degrees) the wheels should point ``elapsed_s`` seconds after starting."""
@@ -69,5 +69,5 @@ class ModuleCheck(commands2.Command):
     def end(self, interrupted: bool) -> None:
         self.drivetrain.stop()
 
-    def runsWhenDisabled(self) -> bool:
+    def runs_when_disabled(self) -> bool:
         return False

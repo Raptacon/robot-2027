@@ -12,7 +12,7 @@ import math
 
 import commands2
 import pytest
-from wpilib.simulation import DriverStationSim, pauseTiming, resumeTiming
+from wpilib.simulation import DriverStationSim, pause_timing, resume_timing
 
 from sysid_fakes import FakeMotor, run_until_done
 from utils.sysid.characterizable import Gravity, Reading
@@ -28,16 +28,16 @@ from utils.sysid.settings import SysIdSettings
 @pytest.fixture
 def scheduler():
     """A command scheduler with the robot enabled, and simulated time we step by hand."""
-    pauseTiming()
-    DriverStationSim.setEnabled(True)
-    DriverStationSim.notifyNewData()
-    commands2.CommandScheduler.resetInstance()
-    yield commands2.CommandScheduler.getInstance()
-    commands2.CommandScheduler.getInstance().cancelAll()
-    commands2.CommandScheduler.resetInstance()
-    DriverStationSim.resetData()
-    DriverStationSim.notifyNewData()
-    resumeTiming()
+    pause_timing()
+    DriverStationSim.set_enabled(True)
+    DriverStationSim.notify_new_data()
+    commands2.CommandScheduler.reset_instance()
+    yield commands2.CommandScheduler.get_instance()
+    commands2.CommandScheduler.get_instance().cancel_all()
+    commands2.CommandScheduler.reset_instance()
+    DriverStationSim.reset_data()
+    DriverStationSim.notify_new_data()
+    resume_timing()
 
 
 def parts():

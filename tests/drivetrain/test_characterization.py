@@ -14,7 +14,7 @@ import math
 
 import commands2
 import pytest
-from wpilib.simulation import DriverStationSim, pauseTiming, resumeTiming
+from wpilib.simulation import DriverStationSim, pause_timing, resume_timing
 
 from commands.drive.calibrate_offsets import CalibrateOffsets, offsets_from_raw
 from commands.drive.characterization import SteerStepTest, WheelRadiusCharacterization, register_swerve
@@ -27,23 +27,23 @@ from utils.sysid.chooser import CharacterizationChooser
 @pytest.fixture
 def scheduler():
     """A command scheduler with the robot enabled, and simulated time we step by hand."""
-    pauseTiming()
-    DriverStationSim.setEnabled(True)
-    DriverStationSim.notifyNewData()
-    commands2.CommandScheduler.resetInstance()
-    yield commands2.CommandScheduler.getInstance()
-    commands2.CommandScheduler.getInstance().cancelAll()
-    commands2.CommandScheduler.resetInstance()
-    DriverStationSim.resetData()
-    DriverStationSim.notifyNewData()
-    resumeTiming()
+    pause_timing()
+    DriverStationSim.set_enabled(True)
+    DriverStationSim.notify_new_data()
+    commands2.CommandScheduler.reset_instance()
+    yield commands2.CommandScheduler.get_instance()
+    commands2.CommandScheduler.get_instance().cancel_all()
+    commands2.CommandScheduler.reset_instance()
+    DriverStationSim.reset_data()
+    DriverStationSim.notify_new_data()
+    resume_timing()
 
 
 def make_sim(scheduler, sim_drive, config=CONFIG, **options):
     """The real drivetrain on the simulated robot, run by the scheduler, after a few loops to settle."""
     sim = sim_drive(config, **options)
     # The current scheduler, not the fixture's: closing a SimDrive starts a new one.
-    sim.robot_loop = lambda: commands2.CommandScheduler.getInstance().run()
+    sim.robot_loop = lambda: commands2.CommandScheduler.get_instance().run()
     for _ in range(10):
         sim.loop()
     return sim
@@ -59,7 +59,7 @@ def run_sim_until_done(sim, scheduler, command, max_s=60.0):
     """Schedule ``command`` and run simulated loops until it finishes. Returns the seconds it took."""
     command.schedule()
     count = 0
-    while commands2.CommandScheduler.getInstance().isScheduled(command) and count < max_s / 0.02:
+    while commands2.CommandScheduler.get_instance().is_scheduled(command) and count < max_s / 0.02:
         sim.loop()
         count += 1
     return count * 0.02
@@ -191,7 +191,7 @@ class TestCalibrateOffsets:
             assert -0.5 <= offset < 0.5
 
     def test_works_while_disabled(self, sim_drive):
-        assert CalibrateOffsets(sim_drive().drivetrain).runsWhenDisabled()
+        assert CalibrateOffsets(sim_drive().drivetrain).runs_when_disabled()
 
     def test_refuses_when_an_encoder_is_missing(self, scheduler, sim_drive):
         sim = make_sim(scheduler, sim_drive)

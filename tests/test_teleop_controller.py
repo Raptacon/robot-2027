@@ -20,77 +20,87 @@ from robot import MyRobot
 _STEP_PERIOD = (MyRobot.kDefaultPeriod / 1000) - 0.001
 
 
+def connect(stick: XboxControllerSim) -> XboxControllerSim:
+    """Tell the simulator this controller has its 6 axes, 15 buttons (2027 Xbox layout) and 1 POV, so the robot sees it as connected."""
+    stick.set_axes_available(6)
+    stick.set_axes_maximum_index(5)
+    stick.set_buttons_available(15)
+    stick.set_buttons_maximum_index(14)
+    stick.set_povs_available(1)
+    return stick
+
+
 def step(seconds):
     for _ in range(round(seconds / 0.02)):
-        DriverStationSim.notifyNewData()
-        wpilib.simulation.stepTiming(_STEP_PERIOD)
+        DriverStationSim.notify_new_data()
+        wpilib.simulation.step_timing(_STEP_PERIOD)
 
 
 def start_teleop(control, red):
     control.step_timing(seconds=0.5, autonomous=False, enabled=False)
-    station = hal.AllianceStationID.kRed1 if red else hal.AllianceStationID.kBlue1
-    DriverStationSim.setAllianceStationId(station)
-    DriverStationSim.setAutonomous(False)
-    DriverStationSim.setEnabled(True)
+    station = hal.AllianceStationID.RED_1 if red else hal.AllianceStationID.BLUE_1
+    DriverStationSim.set_alliance_station_id(station)
+    DriverStationSim.set_robot_mode(hal.RobotMode.TELEOPERATED)
+    DriverStationSim.set_enabled(True)
     step(0.1)
 
 
 def press(stick, setter, seconds=0.1):
     setter(True)
-    stick.notifyNewData()
+    stick.notify_new_data()
     step(seconds)
     setter(False)
-    stick.notifyNewData()
+    stick.notify_new_data()
     step(0.04)
 
 
 @pytest.mark.parametrize("red", [False, True], ids=["blue", "red"])
 def test_left_stick_forward_drives_away_from_the_driver(control, robot, red):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     with control.run_robot():
         start_teleop(control, red)
-        press(stick, stick.setStartButton)  # re-zero: robot faces away from the driver
-        start_x = robot.drivetrain.pose.X()
+        press(stick, stick.set_menu_button)  # re-zero: robot faces away from the driver
+        start_x = robot.drivetrain.pose.x
 
-        stick.setLeftY(-1.0)  # stick pushed up reads -1
-        stick.notifyNewData()
+        stick.set_left_y(-1.0)  # stick pushed up reads -1
+        stick.notify_new_data()
         step(1.0)
-        moved = robot.drivetrain.pose.X() - start_x
+        moved = robot.drivetrain.pose.x - start_x
         assert (moved < -1.0) if red else (moved > 1.0)
         assert robot.sim_physics.true_pose.x_m > 1.0  # toward the robot's own front
 
-        stick.setLeftY(0.0)
-        stick.setLeftX(-1.0)  # stick pushed left reads -1
-        stick.notifyNewData()
-        start_y = robot.drivetrain.pose.Y()
+        stick.set_left_y(0.0)
+        stick.set_left_x(-1.0)  # stick pushed left reads -1
+        stick.notify_new_data()
+        start_y = robot.drivetrain.pose.y
         step(1.5)
-        moved = robot.drivetrain.pose.Y() - start_y
+        moved = robot.drivetrain.pose.y - start_y
         assert (moved < -1.0) if red else (moved > 1.0)
 
 
 def test_right_stick_right_turns_clockwise(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     with control.run_robot():
         start_teleop(control, red=False)
-        stick.setRightX(1.0)
-        stick.notifyNewData()
+        stick.set_right_x(1.0)
+        stick.notify_new_data()
         step(0.3)
         assert robot.drivetrain.measured_speeds.omega_rad_per_s < -1.0
 
 
 def test_x_button_holds_the_wheels_in_an_x(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     with control.run_robot():
         start_teleop(control, red=False)
-        stick.setXButton(True)
-        stick.notifyNewData()
+        stick.set_x_button(True)
+        stick.notify_new_data()
         step(0.5)
         for module, corner in zip(robot.drivetrain.modules, robot.robot_config.corners):
             toward_center = math.atan2(corner.y_m, corner.x_m)
             error = abs(math.remainder(module.angle_rad - toward_center, math.pi))
             assert error < math.radians(2)
-        stick.setXButton(False)
-        stick.setLeftY(-1.0)
-        stick.notifyNewData()
+        stick.set_x_button(False)
+        stick.set_left_y(-1.0)
+        stick.notify_new_data()
         step(1.0)
-        assert robot.drivetrain.pose.X() > 1.0  # teleop took over again
+        assert robot.drivetrain.pose.x > 1.0  # teleop took over again

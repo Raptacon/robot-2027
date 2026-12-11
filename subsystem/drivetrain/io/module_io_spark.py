@@ -37,12 +37,16 @@ import logging
 import math
 
 import rev
+import wpilib
 
 from config.robot_config import CornerConfig, RobotConfig
 from subsystem.drivetrain.io.module_io import ModuleInputs, ModuleIO
 from utils.alerts import error_alert
 
 log = logging.getLogger(__name__)
+
+CAN_BUS = wpilib.CANPort.CAN_D0
+"""The SystemCore CAN bus the drivetrain's SPARK MAXes are on."""
 
 _RARELY_MS = 500
 """Report period (ms) for values we don't use, to save CAN bandwidth."""
@@ -51,17 +55,12 @@ _RARELY_MS = 500
 def make_spark_max(can_id: int) -> rev.SparkMax:
     """Create a SPARK MAX for a brushless NEO on the default CAN bus.
 
-    RobotPy 2027 adds a CAN bus number as the first argument (SystemCore
-    has several buses); 2026 has only one bus. This works on both.
+    SystemCore has several CAN buses, so the bus number is the first argument.
 
     Args:
         can_id: The controller's CAN ID.
     """
-    brushless = rev.SparkLowLevel.MotorType.kBrushless
-    try:
-        return rev.SparkMax(can_id, brushless)  # pyright: ignore[reportCallIssue]
-    except TypeError:
-        return rev.SparkMax(0, can_id, brushless)  # pyright: ignore[reportCallIssue]
+    return rev.SparkMax(CAN_BUS, can_id, rev.SparkLowLevel.MotorType.BRUSHLESS)
 
 
 class ModuleIOSpark(ModuleIO):
@@ -78,12 +77,15 @@ class ModuleIOSpark(ModuleIO):
     """
 
     def __init__(self, config: RobotConfig, corner: CornerConfig) -> None:
+        # REV 2027 reports motor rotations and RPM; these turn them into meters and radians.
+        self._m_per_rot = config.drive_m_per_motor_rot
+        self._rad_per_rot = config.preset.steer_rad_per_motor_rot
         self.drive = make_spark_max(corner.drive_can_id)
         self.steer = make_spark_max(corner.steer_can_id)
-        self._drive_encoder = self.drive.getEncoder()
-        self._steer_encoder = self.steer.getEncoder()
-        self._drive_loop = self.drive.getClosedLoopController()
-        self._steer_loop = self.steer.getClosedLoopController()
+        self._drive_encoder = self.drive.get_encoder()
+        self._steer_encoder = self.steer.get_encoder()
+        self._drive_loop = self.drive.get_closed_loop_controller()
+        self._steer_loop = self.steer.get_closed_loop_controller()
 
         ok_drive = self._apply(self.drive, drive_config(config, corner), f"{corner.name} drive")
         ok_steer = self._apply(self.steer, steer_config(config), f"{corner.name} steer")
@@ -93,8 +95,8 @@ class ModuleIOSpark(ModuleIO):
 
     @staticmethod
     def _apply(spark: rev.SparkMax, cfg: rev.SparkMaxConfig, what: str) -> bool:
-        error = spark.configure(cfg, rev.ResetMode.kResetSafeParameters, rev.PersistMode.kNoPersistParameters)
-        if error != rev.REVLibError.kOk:
+        error = spark.configure(cfg, rev.ResetMode.RESET_SAFE_PARAMETERS, rev.PersistMode.NO_PERSIST_PARAMETERS)
+        if error != rev.REVLibError.OK:
             log.error("%s SPARK MAX configure failed: %s", what, error)
             return False
         return True
@@ -102,59 +104,60 @@ class ModuleIOSpark(ModuleIO):
     # -- ModuleIO --------------------------------------------------------------
 
     def update_inputs(self, inputs: ModuleInputs) -> None:
-        position, position_ok = _read(self._drive_encoder.getPosition())
-        inputs.drive_position_m = position
-        inputs.drive_velocity_mps, _ = _read(self._drive_encoder.getVelocity())
+        position, position_ok = _read(self._drive_encoder.get_position())
+        inputs.drive_position_m = position * self._m_per_rot
+        rpm, _ = _read(self._drive_encoder.get_velocity())
+        inputs.drive_velocity_mps = rpm / 60.0 * self._m_per_rot
         inputs.drive_applied_volts = _volts(self.drive)
-        inputs.drive_current_amps, _ = _read(self.drive.getOutputCurrent())
-        inputs.drive_temp_c, _ = _read(self.drive.getMotorTemperature())
-        inputs.drive_connected = position_ok and self.drive.getLastError() == rev.REVLibError.kOk
+        inputs.drive_current_amps, _ = _read(self.drive.get_output_current())
+        inputs.drive_temp_c, _ = _read(self.drive.get_motor_temperature())
+        inputs.drive_connected = position_ok and self.drive.get_last_error() == rev.REVLibError.OK
 
-        angle, angle_ok = _read(self._steer_encoder.getPosition())
-        inputs.steer_angle_rad = math.remainder(angle, math.tau)
-        inputs.steer_velocity_rad_per_s, _ = _read(self._steer_encoder.getVelocity())
+        angle, angle_ok = _read(self._steer_encoder.get_position())
+        inputs.steer_angle_rad = math.remainder(angle * self._rad_per_rot, math.tau)
+        steer_rpm, _ = _read(self._steer_encoder.get_velocity())
+        inputs.steer_velocity_rad_per_s = steer_rpm / 60.0 * self._rad_per_rot
         inputs.steer_applied_volts = _volts(self.steer)
-        inputs.steer_current_amps, _ = _read(self.steer.getOutputCurrent())
-        inputs.steer_temp_c, _ = _read(self.steer.getMotorTemperature())
-        inputs.steer_connected = angle_ok and self.steer.getLastError() == rev.REVLibError.kOk
+        inputs.steer_current_amps, _ = _read(self.steer.get_output_current())
+        inputs.steer_temp_c, _ = _read(self.steer.get_motor_temperature())
+        inputs.steer_connected = angle_ok and self.steer.get_last_error() == rev.REVLibError.OK
 
     def set_drive_velocity(self, velocity_mps: float, feedforward_volts: float = 0.0) -> None:
-        self._drive_loop.setSetpoint(
-            velocity_mps,
-            rev.SparkBase.ControlType.kVelocity,
-            rev.ClosedLoopSlot.kSlot0,
+        self._drive_loop.set_setpoint(
+            velocity_mps / self._m_per_rot * 60.0,
+            rev.SparkBase.ControlType.VELOCITY,
+            rev.ClosedLoopSlot.SLOT0,
             feedforward_volts,
-            rev.SparkClosedLoopController.ArbFFUnits.kVoltage,
+            rev.SparkClosedLoopController.ArbFFUnits.VOLTAGE,
         )
 
     def set_drive_voltage(self, volts: float) -> None:
-        self.drive.setVoltage(volts)
+        self.drive.set_voltage(volts)
 
     def set_steer_angle(self, angle_rad: float) -> None:
-        self._steer_loop.setSetpoint(angle_rad, rev.SparkBase.ControlType.kPosition)
+        self._steer_loop.set_setpoint(angle_rad / self._rad_per_rot, rev.SparkBase.ControlType.POSITION)
 
     def set_steer_voltage(self, volts: float) -> None:
-        self.steer.setVoltage(volts)
+        self.steer.set_voltage(volts)
 
     def reset_steer_angle(self, angle_rad: float) -> None:
-        self._steer_encoder.setPosition(angle_rad)
+        self._steer_encoder.set_position(angle_rad / self._rad_per_rot)
 
 
 def _read(value) -> tuple[float, bool]:
-    """Read a REV value as ``(number, is_fresh)`` on both RobotPy versions.
+    """Read a REV value as ``(number, is_fresh)`` from a 2027 REV ``Signal``.
 
-    RobotPy 2026 returns plain numbers. 2027 returns a ``Signal`` that also
-    says whether the value arrived recently.
+    A ``Signal`` also says whether the value arrived recently.
     """
     if hasattr(value, "get"):
-        return float(value.get()), bool(value.isValid())
+        return float(value.get()), bool(value.is_valid())
     return float(value), True
 
 
 def _volts(spark: rev.SparkMax) -> float:
     """The voltage a controller is applying: output fraction times battery voltage."""
-    output, _ = _read(spark.getAppliedOutput())
-    battery, _ = _read(spark.getBusVoltage())
+    output, _ = _read(spark.get_applied_output())
+    battery, _ = _read(spark.get_bus_voltage())
     return output * battery
 
 
@@ -171,16 +174,19 @@ def drive_config(config: RobotConfig, corner: CornerConfig) -> rev.SparkMaxConfi
     settings = config.spark
     m_per_rot = config.drive_m_per_motor_rot
     cfg = rev.SparkMaxConfig()
-    cfg.setIdleMode(rev.SparkBaseConfig.IdleMode.kBrake)
+    cfg.set_idle_mode(rev.SparkBaseConfig.IdleMode.BRAKE)
     cfg.inverted(corner.drive_inverted)
-    cfg.smartCurrentLimit(settings.drive_current_limit_amps)
-    cfg.voltageCompensation(12.0)
+    cfg.smart_current_limit(settings.drive_current_limit_amps)
+    cfg.voltage_compensation(12.0)
     # Meters and m/s instead of rotations and RPM. The default velocity filter
     # (32 ms x 8 samples) reports speed about 112 ms late, which spoils SysId
     # data and the speed loop. 10 ms x 2 samples (what 6328 uses) is about 5 ms.
-    cfg.encoder.positionConversionFactor(m_per_rot).velocityConversionFactor(m_per_rot / 60.0)
-    cfg.encoder.uvwMeasurementPeriod(10).uvwAverageDepth(2)
-    cfg.closedLoop.pid(settings.drive_kp, 0.0, 0.0)
+    # REV 2027 has no encoder conversion factor: the SPARK MAX works in motor
+    # rotations and RPM, and the code converts at the edge (see ModuleIOSpark).
+    # Its P gain acts on RPM error, so scale ours (volts per m/s) to match.
+    # TODO: the NEO's velocity-filter settings (10 ms x 2 samples on 2026) have no
+    # 2027 setting yet; check the speed lag on the bench.
+    cfg.closed_loop.pid(settings.drive_kp * m_per_rot / 60.0, 0.0, 0.0)
     _set_report_periods(cfg, settings.encoder_period_ms)
     return cfg
 
@@ -197,13 +203,15 @@ def steer_config(config: RobotConfig) -> rev.SparkMaxConfig:
     settings = config.spark
     rad_per_rot = config.preset.steer_rad_per_motor_rot
     cfg = rev.SparkMaxConfig()
-    cfg.setIdleMode(rev.SparkBaseConfig.IdleMode.kBrake)
+    cfg.set_idle_mode(rev.SparkBaseConfig.IdleMode.BRAKE)
     cfg.inverted(config.preset.steer_inverted)
-    cfg.smartCurrentLimit(settings.steer_current_limit_amps)
-    cfg.voltageCompensation(12.0)
-    cfg.encoder.positionConversionFactor(rad_per_rot).velocityConversionFactor(rad_per_rot / 60.0)
-    cfg.closedLoop.pid(settings.steer_kp, 0.0, settings.steer_kd)
-    cfg.closedLoop.positionWrappingEnabled(True).positionWrappingInputRange(-math.pi, math.pi)
+    cfg.smart_current_limit(settings.steer_current_limit_amps)
+    cfg.voltage_compensation(12.0)
+    # The SPARK MAX works in motor rotations, so scale the gains (per radian) to match.
+    cfg.closed_loop.pid(settings.steer_kp * rad_per_rot, 0.0, settings.steer_kd * rad_per_rot)
+    cfg.closed_loop.position_wrapping_enabled(True).position_wrapping_input_range(
+        -0.5 / rad_per_rot * math.tau, 0.5 / rad_per_rot * math.tau
+    )
     _set_report_periods(cfg, settings.encoder_period_ms)
     return cfg
 
@@ -211,14 +219,14 @@ def steer_config(config: RobotConfig) -> rev.SparkMaxConfig:
 def _set_report_periods(cfg: rev.SparkMaxConfig, encoder_period_ms: int) -> None:
     """Report the encoder every loop and slow down the values we never read."""
     signals = cfg.signals
-    signals.primaryEncoderPositionPeriodMs(encoder_period_ms)
-    signals.primaryEncoderVelocityPeriodMs(encoder_period_ms)
-    signals.appliedOutputPeriodMs(encoder_period_ms)
-    signals.outputCurrentPeriodMs(encoder_period_ms)
+    signals.primary_encoder_position_period_ms(encoder_period_ms)
+    signals.primary_encoder_velocity_period_ms(encoder_period_ms)
+    signals.applied_output_period_ms(encoder_period_ms)
+    signals.output_current_period_ms(encoder_period_ms)
     # Applied volts = applied output x bus voltage, so SysId needs both fresh.
-    signals.busVoltagePeriodMs(encoder_period_ms)
-    signals.analogPositionPeriodMs(_RARELY_MS)
-    signals.analogVelocityPeriodMs(_RARELY_MS)
-    signals.analogVoltagePeriodMs(_RARELY_MS)
-    signals.absoluteEncoderPositionPeriodMs(_RARELY_MS)
-    signals.absoluteEncoderVelocityPeriodMs(_RARELY_MS)
+    signals.bus_voltage_period_ms(encoder_period_ms)
+    signals.analog_position_period_ms(_RARELY_MS)
+    signals.analog_velocity_period_ms(_RARELY_MS)
+    signals.analog_voltage_period_ms(_RARELY_MS)
+    signals.absolute_encoder_position_period_ms(_RARELY_MS)
+    signals.absolute_encoder_velocity_period_ms(_RARELY_MS)

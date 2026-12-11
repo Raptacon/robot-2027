@@ -18,7 +18,7 @@ What is an "IO layer"?
 
     Each interface has one implementation per device we use, named after it:
     ``module_io_spark.py`` (SPARK MAX + NEO), ``abs_encoder_cancoder.py``
-    (CANcoder), ``gyro_io_navx.py`` and ``gyro_io_onboard.py``. Vendor
+    (CANcoder) and ``gyro_io_onboard.py``. Vendor
     libraries are only imported in those files.
 
 What about simulation?

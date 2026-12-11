@@ -30,5 +30,5 @@ def sim_drive():
     for sim in built:
         sim.close()
     built.clear()
-    DriverStationSim.setEnabled(False)
-    DriverStationSim.notifyNewData()
+    DriverStationSim.set_enabled(False)
+    DriverStationSim.notify_new_data()

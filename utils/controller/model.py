@@ -45,7 +45,7 @@ class EventTriggerMode(Enum):
     Button modes control when commands fire via ``commands2.button.Trigger``
     bindings (not to be confused with the Xbox "trigger" — the analog
     left_trigger / right_trigger inputs).  Each mode maps to a Trigger
-    binding method: ON_TRUE -> ``.onTrue()``, WHILE_TRUE -> ``.whileTrue()``,
+    binding method: ON_TRUE -> ``.on_true()``, WHILE_TRUE -> ``.while_true()``,
     etc.
 
     Analog modes control how the analog value is shaped/curved before

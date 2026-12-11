@@ -11,10 +11,11 @@ import importlib
 import math
 
 import commands2
+import tunables
 import ntcore
 import pytest
 import wpilib
-from wpilib.simulation import DriverStationSim, pauseTiming, resumeTiming, stepTiming
+from wpilib.simulation import DriverStationSim, pause_timing, resume_timing, step_timing
 
 from sysid_fakes import FakeMotor, run_until_done
 from utils.sysid.characterizable import Gravity, Reading
@@ -27,16 +28,16 @@ from utils.sysid.settings import SysIdSettings
 @pytest.fixture
 def scheduler():
     """A command scheduler with the robot enabled, and simulated time we step by hand."""
-    pauseTiming()
-    DriverStationSim.setEnabled(True)
-    DriverStationSim.notifyNewData()
-    commands2.CommandScheduler.resetInstance()
-    yield commands2.CommandScheduler.getInstance()
-    commands2.CommandScheduler.getInstance().cancelAll()
-    commands2.CommandScheduler.resetInstance()
-    DriverStationSim.resetData()
-    DriverStationSim.notifyNewData()
-    resumeTiming()
+    pause_timing()
+    DriverStationSim.set_enabled(True)
+    DriverStationSim.notify_new_data()
+    commands2.CommandScheduler.reset_instance()
+    yield commands2.CommandScheduler.get_instance()
+    commands2.CommandScheduler.get_instance().cancel_all()
+    commands2.CommandScheduler.reset_instance()
+    DriverStationSim.reset_data()
+    DriverStationSim.notify_new_data()
+    resume_timing()
 
 
 class FakeLift(FakeMotor):
@@ -142,14 +143,14 @@ class TestRoutines:
         command = SysIdTests(fake.mechanism()).dynamic()
         command.schedule()
         for _ in range(40):
-            stepTiming(0.02)
+            step_timing(0.02)
             scheduler.run()
         assert fake.volts != 0.0
-        DriverStationSim.setEnabled(False)
-        DriverStationSim.notifyNewData()
-        stepTiming(0.02)
+        DriverStationSim.set_enabled(False)
+        DriverStationSim.notify_new_data()
+        step_timing(0.02)
         scheduler.run()
-        assert not scheduler.isScheduled(command)
+        assert not scheduler.is_scheduled(command)
         assert fake.volts == 0.0
 
     def test_writes_no_log_files_in_simulation(self):
@@ -194,7 +195,7 @@ class TestGravityAndLimits:
 
 def set_on_dashboard(name, field, value):
     """Change a SysId setting the way the dashboard does."""
-    topic = ntcore.NetworkTableInstance.getDefault().getDoubleTopic(f"/Characterization/{name}/settings/{field}")
+    topic = ntcore.NetworkTableInstance.get_default().get_double_topic(f"/Characterization/{name}/settings/{field}")
     publisher = topic.publish()
     publisher.set(value)
     return publisher
@@ -231,15 +232,15 @@ class TestDashboardSettings:
         assert tests.tunable.current().timeout_s == pytest.approx(15.0)
 
     def test_picking_a_preset_on_the_dashboard_loads_it(self):
+        # A real robot registers the NetworkTables backend itself; this test has no robot.
+        inst = ntcore.NetworkTableInstance.get_default()
+        tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(inst, "/Tunables"))
         tests = SysIdTests(FakeMotor().mechanism(SysIdSettings(step_volts=4.0)))
         tests.tunable.publish()
-        wpilib.SmartDashboard.updateValues()
-        topic = ntcore.NetworkTableInstance.getDefault().getStringTopic("/SmartDashboard/SysId fake preset/selected")
-        publisher = topic.publish()
-        publisher.set("Gentle")
-        wpilib.SmartDashboard.updateValues()
+        tunables.TunableRegistry.update()
+        tests.tunable._preset_choice.pick("Gentle")
+        tunables.TunableRegistry.update()
         assert tests.tunable.current().step_volts == pytest.approx(2.0)
-        publisher.close()
 
 
 class TestChooser:

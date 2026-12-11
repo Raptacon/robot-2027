@@ -9,8 +9,8 @@ Public API::
 
     # Anywhere else — fetch the active factory:
     factory = get_factory()
-    button = factory.getButton("intake.run")
-    analog = factory.getAnalog("drivetrain.speed")
+    button = factory.get_button("intake.run")
+    analog = factory.get_analog("drivetrain.speed")
     rumble = factory.getRumbleControl("general.rumble_left")
 """
 

@@ -6,9 +6,7 @@ simulator alike. In the simulator the vendor libraries simulate each device
 and ``physics.py`` moves them.
 
 Which gyro?
-    On SystemCore, the built-in IMU (:mod:`subsystem.drivetrain.io.gyro_io_onboard`).
-    On a roboRIO, a NavX on the MXP port (:mod:`subsystem.drivetrain.io.gyro_io_navx`).
-    The choice is made from the WPILib version, so there is nothing to set.
+    SystemCore's built-in IMU (:mod:`subsystem.drivetrain.io.gyro_io_onboard`).
 
 Example:
     In ``robot.py`` (needs the robot's CAN devices, so not run here):
@@ -24,13 +22,13 @@ from config.robot_config import RobotConfig
 from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.io.abs_encoder_cancoder import AbsoluteEncoderIOCANcoder
 from subsystem.drivetrain.io.gyro_io import GyroIO
-from subsystem.drivetrain.io.gyro_io_onboard import has_onboard_imu
+from subsystem.drivetrain.io.gyro_io_onboard import GyroIOOnboard
 from subsystem.drivetrain.io.module_io_spark import ModuleIOSpark
 from subsystem.drivetrain.module import SwerveModule
 
 
 def build_gyro(config: RobotConfig) -> GyroIO:
-    """Make the gyro for this controller: SystemCore's IMU, or a NavX on a roboRIO.
+    """Make the gyro: SystemCore's built-in IMU.
 
     Args:
         config: The robot config.
@@ -38,13 +36,7 @@ def build_gyro(config: RobotConfig) -> GyroIO:
     Returns:
         The gyro IO.
     """
-    if has_onboard_imu():
-        from subsystem.drivetrain.io.gyro_io_onboard import GyroIOOnboard
-
-        return GyroIOOnboard(config)
-    from subsystem.drivetrain.io.gyro_io_navx import GyroIONavX
-
-    return GyroIONavX(config)
+    return GyroIOOnboard(config)
 
 
 def build_drivetrain(config: RobotConfig, loop_period_s: float = 0.02, gyro: GyroIO | None = None) -> Drivetrain:

@@ -92,11 +92,11 @@ class CalibrateOffsets(commands2.Command):
         super().__init__()
         self.drivetrain = drivetrain
         self.offsets_rot: tuple[float, ...] | None = None
-        table = ntcore.NetworkTableInstance.getDefault().getTable("/Characterization/Offsets")
-        self._corner_pubs = [table.getDoubleTopic(f"{c.name}_rot").publish() for c in drivetrain.config.corners]
-        self._python_pub = table.getStringTopic("python").publish()
-        self._status_pub = table.getStringTopic("status").publish()
-        self.setName("Calibrate offsets")
+        table = ntcore.NetworkTableInstance.get_default().get_table("/Characterization/Offsets")
+        self._corner_pubs = [table.get_double_topic(f"{c.name}_rot").publish() for c in drivetrain.config.corners]
+        self._python_pub = table.get_string_topic("python").publish()
+        self._status_pub = table.get_string_topic("status").publish()
+        self.set_name("Calibrate offsets")
 
     def initialize(self) -> None:
         modules = self.drivetrain.modules
@@ -114,8 +114,8 @@ class CalibrateOffsets(commands2.Command):
         self._status_pub.set("Calibrated: copy /Characterization/Offsets/python into the robot config")
         log.info("New encoder offsets (paste into the robot config):\n%s", text)
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         return True
 
-    def runsWhenDisabled(self) -> bool:
+    def runs_when_disabled(self) -> bool:
         return True

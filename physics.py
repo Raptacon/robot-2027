@@ -1,38 +1,41 @@
 """
 The physics for ``robotpy sim`` (and the whole-robot tests).
 
-RobotPy loads this file automatically when it simulates ``robot.py``. The
-robot code runs exactly as on the real robot; this file moves the simulated
-motors, wheels and sensors behind it (see :mod:`sim.swerve_physics`) and
-draws the robot's true position on the ``Field`` widget in the sim GUI.
+``robot.py`` starts this in its ``simulation_init`` and calls it each loop from
+``simulation_periodic`` (RobotPy 2027 no longer loads a physics file by
+itself). The robot code runs exactly as on the real robot; this file moves the
+simulated motors, wheels and sensors behind it (see :mod:`sim.swerve_physics`)
+and draws the robot's true position on a ``Field`` widget on the dashboard.
 
-Nothing in ``robot.py`` or the subsystems knows this file exists.
+Only ``robot.py``'s two simulation functions know this file exists; the
+subsystems don't.
 
 Example:
-    Run the simulator, then open the ``Field`` widget (NetworkTables >
-    SmartDashboard > Field) to watch the robot drive:
+    Run the simulator, then open the ``Field`` widget (a dashboard Field on
+    ``/Tunables/Field``, or the sim GUI's NetworkTables > Tunables > Field) to
+    watch the robot drive:
 
     .. code-block:: bash
 
         python -m robotpy sim
 """
 
-from pyfrc.physics.core import PhysicsInterface
+import wpilib
 
 from sim.swerve_physics import SwervePhysics
-from utils.wpimath_compat import Pose2d, Rotation2d
+from wpimath import Pose2d, Rotation2d
 
 
 class PhysicsEngine:
     """Steps the swerve physics each simulator tick.
 
     Args:
-        physics_controller: RobotPy's physics interface (has the ``field``).
+        field: The ``Field2d`` to draw the robot's true position on (or ``None``).
         robot: The robot object ``robot.py`` built.
     """
 
-    def __init__(self, physics_controller: PhysicsInterface, robot) -> None:
-        self.physics_controller = physics_controller
+    def __init__(self, field: wpilib.Field2d | None, robot) -> None:
+        self.field = field
         self.swerve = SwervePhysics(robot.drivetrain)
         # For the whole-robot tests to check where the robot really went.
         # The robot code never reads it.
@@ -47,6 +50,6 @@ class PhysicsEngine:
         """
         self.swerve.step(tm_diff)
         pose = self.swerve.true_pose
-        field = self.physics_controller.field
+        field = self.field
         if field is not None:
-            field.setRobotPose(Pose2d(pose.x_m, pose.y_m, Rotation2d(pose.heading_rad)))
+            field.set_robot_pose(Pose2d(pose.x_m, pose.y_m, Rotation2d(pose.heading_rad)))

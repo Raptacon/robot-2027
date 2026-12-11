@@ -11,8 +11,8 @@ scheduler cycle via an internal subsystem.
 Usage::
 
     factory = InputFactory(config_path="data/inputs/swerve_test_bot.yaml")
-    speed = factory.getAnalog("drivetrain.speed")
-    fire = factory.getButton("intake.run")
+    speed = factory.get_analog("drivetrain.speed")
+    fire = factory.get_button("intake.run")
     rumble = factory.getRumbleControl("general.rumble_left")
 """
 
@@ -168,13 +168,6 @@ class InputFactory:
         for port, ctrl_config in self._config.controllers.items():
             self._controllers[port] = ControllerState(port, ctrl_config)
 
-        # Publish raw controllers to NT for dashboard inspection.
-        # Only publish if connected — avoids warning spam in sim
-        # when no joystick is plugged in (Sendable queries axes).
-        for port, state in self._controllers.items():
-            if wpilib.DriverStation.isJoystickConnected(port):
-                wpilib.SmartDashboard.putData(f"{_NT_BASE}/controllers/raw/{port}", state.controller)
-
         # Publish bindings info and config metadata to NT
         publish_bindings_nt(_NT_BASE, self._controllers)
         publish_config_metadata(_NT_BASE, self._config_files)
@@ -202,7 +195,7 @@ class InputFactory:
         # (dict insertion order in Python 3.7+).  Since the factory is
         # created in robotInit before user subsystems, this updater is
         # registered first and its periodic() runs before all others.
-        scheduler = commands2.CommandScheduler.getInstance()
+        scheduler = commands2.CommandScheduler.get_instance()
         if scheduler._subsystems:
             log.warning(
                 "InputFactory created after %d other subsystem(s) — "
@@ -222,9 +215,9 @@ class InputFactory:
         for qn, action in self._config.actions.items():
             try:
                 if action.input_type in (InputType.BUTTON, InputType.BOOLEAN_TRIGGER):
-                    self.getButton(qn, required=False)
+                    self.get_button(qn, required=False)
                 elif action.input_type in (InputType.ANALOG, InputType.VIRTUAL_ANALOG):
-                    self.getAnalog(qn, required=False)
+                    self.get_analog(qn, required=False)
                 elif action.input_type == InputType.OUTPUT:
                     self.getRumbleControl(qn, required=False)
             except Exception:
@@ -267,7 +260,7 @@ class InputFactory:
 
     # --- Factory methods ---
 
-    def getButton(
+    def get_button(
         self,
         name: str,
         group: str | None = None,
@@ -336,7 +329,7 @@ class InputFactory:
         self._mark_in_use(btn)
         return btn
 
-    def getRawButton(
+    def get_raw_button(
         self,
         name: str,
         group: str | None = None,
@@ -376,7 +369,7 @@ class InputFactory:
         self._raw_buttons[qn] = fn
         return fn
 
-    def getAnalog(
+    def get_analog(
         self,
         name: str,
         group: str | None = None,
@@ -577,7 +570,7 @@ class InputFactory:
 
     # --- Controller access ---
 
-    def getController(self, port: int) -> wpilib.XboxController | None:
+    def get_controller(self, port: int) -> wpilib.XboxController | None:
         """Get the raw XboxController for a given port (for telemetry/logging)."""
         state = self._controllers.get(port)
         return state.controller if state is not None else None

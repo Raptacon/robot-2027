@@ -61,7 +61,7 @@ from utils.input.xbox_map import (
     BUTTON_ACCESSORS,
     HID_CHANNEL,
     OUTPUT_ACCESSORS,
-    POV_ANGLE_MAP,
+    POV_DIRECTION_MAP,
     get_input_category,
 )
 
@@ -80,6 +80,7 @@ class ControllerState:
         self.port = port
         self.config = config
         self.controller = wpilib.XboxController(port)
+        _HIDS[port] = self.controller.get_hid()
         # Reverse map: action_qualified_name -> input_name
         self.action_to_input: dict[str, str] = {}
         for input_name, action_list in config.bindings.items():
@@ -122,22 +123,22 @@ def make_analog_nt_class(nt_path: str, action: ActionDefinition) -> type:
     except ImportError:
         return ManagedAnalog
 
-    # NT properties use writeDefault=True so config values are always
+    # NT properties use write_default=True so config values are always
     # published on startup. persistent=False (the default) ensures
     # dashboard tweaks are temporary — they reset on reboot. This is
     # intentional: permanent changes should go through the config file
     # to avoid confusion or unexpected behavior from stale persisted
     # values. To make these persistent in the future, switch to
-    # writeDefault=False, persistent=True on a per-action basis.
+    # write_default=False, persistent=True on a per-action basis.
     attrs = {
-        "nt_deadband": ntproperty(f"{nt_path}/deadband", action.deadband, writeDefault=True),
-        "nt_inversion": ntproperty(f"{nt_path}/inversion", action.inversion, writeDefault=True),
-        "nt_scale": ntproperty(f"{nt_path}/scale", action.scale, writeDefault=True),
-        "nt_slew_rate": ntproperty(f"{nt_path}/slew_rate", action.slew_rate, writeDefault=True),
-        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, writeDefault=True),
-        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, writeDefault=True),
-        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, writeDefault=True),
-        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, writeDefault=True),
+        "nt_deadband": ntproperty(f"{nt_path}/deadband", action.deadband, write_default=True),
+        "nt_inversion": ntproperty(f"{nt_path}/inversion", action.inversion, write_default=True),
+        "nt_scale": ntproperty(f"{nt_path}/scale", action.scale, write_default=True),
+        "nt_slew_rate": ntproperty(f"{nt_path}/slew_rate", action.slew_rate, write_default=True),
+        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, write_default=True),
+        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, write_default=True),
+        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, write_default=True),
+        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, write_default=True),
     }
     return type("ManagedAnalog_" + action.qualified_name.replace(".", "_"), (ManagedAnalog,), attrs)
 
@@ -157,13 +158,13 @@ def make_button_nt_class(nt_path: str, action: ActionDefinition) -> type:
         return ManagedButton
 
     attrs = {
-        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, writeDefault=True),
-        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, writeDefault=True),
-        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, writeDefault=True),
-        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, writeDefault=True),
+        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, write_default=True),
+        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, write_default=True),
+        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, write_default=True),
+        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, write_default=True),
     }
     if action.input_type == InputType.BOOLEAN_TRIGGER:
-        attrs["nt_threshold"] = ntproperty(f"{nt_path}/threshold", action.threshold, writeDefault=True)
+        attrs["nt_threshold"] = ntproperty(f"{nt_path}/threshold", action.threshold, write_default=True)
     return type("ManagedButton_" + action.qualified_name.replace(".", "_"), (ManagedButton,), attrs)
 
 
@@ -180,9 +181,9 @@ def make_rumble_nt_class(nt_path: str, action: ActionDefinition) -> type:
         return ManagedRumble
 
     attrs = {
-        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, writeDefault=True),
-        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, writeDefault=True),
-        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, writeDefault=True),
+        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, write_default=True),
+        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, write_default=True),
+        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, write_default=True),
     }
     return type("ManagedRumble_" + action.qualified_name.replace(".", "_"), (ManagedRumble,), attrs)
 
@@ -247,9 +248,18 @@ def sync_button_nt(btn: ManagedButton) -> None:
 # ---------------------------------------------------------------------------
 
 
+_HIDS: dict[int, wpilib.GenericHID] = {}
+"""The raw HID of each controller port (filled in by :class:`ControllerState`)."""
+
+
+def _hid(port: int) -> wpilib.GenericHID:
+    """The raw HID for a port (for the POV hat and connection state)."""
+    return _HIDS[port]
+
+
 def _is_connected(port: int) -> bool:
     """Check if a joystick is connected (avoids per-cycle warning spam)."""
-    return wpilib.DriverStation.isJoystickConnected(port)
+    return _hid(port).is_connected()
 
 
 def make_button_condition(
@@ -279,8 +289,8 @@ def make_button_condition(
         return lambda: accessor(ctrl) if _is_connected(port) else False
 
     elif category == "pov":
-        target_angle = POV_ANGLE_MAP[input_name]
-        return lambda: ctrl.getPOV() == target_angle if _is_connected(port) else False
+        target_direction = POV_DIRECTION_MAP[input_name]
+        return lambda: _hid(port).get_pov() == target_direction if _is_connected(port) else False
 
     elif category == "axis":
         # BOOLEAN_TRIGGER — axis > threshold = True
@@ -318,8 +328,8 @@ def make_axis_accessor(
         return lambda: (1.0 if accessor(ctrl) else 0.0) if _is_connected(port) else 0.0
 
     elif category == "pov":
-        target_angle = POV_ANGLE_MAP[input_name]
-        return lambda: (1.0 if ctrl.getPOV() == target_angle else 0.0) if _is_connected(port) else 0.0
+        target_direction = POV_DIRECTION_MAP[input_name]
+        return lambda: (1.0 if _hid(port).get_pov() == target_direction else 0.0) if _is_connected(port) else 0.0
 
     else:
         log.error("Cannot make axis accessor for '%s' (category: %s)", input_name, category)
@@ -372,14 +382,14 @@ def publish_bindings_nt(
         from ntcore.util import ntproperty  # noqa: F401
         import ntcore
 
-        inst = ntcore.NetworkTableInstance.getDefault()
-        table = inst.getTable(f"{nt_base}/bindings")
+        inst = ntcore.NetworkTableInstance.get_default()
+        table = inst.get_table(f"{nt_base}/bindings")
 
         for state in controllers.values():
             ctrl_name = state.config.name or f"port{state.port}"
             for input_name, actions in state.config.bindings.items():
                 for action_name in actions:
-                    table.getSubTable(ctrl_name).getSubTable(input_name).putString("action", action_name)
+                    table.get_sub_table(ctrl_name).get_sub_table(input_name).put_string("action", action_name)
     except ImportError:
         pass  # ntcore unavailable outside robot environment
 
@@ -394,8 +404,8 @@ def publish_config_metadata(
     try:
         import ntcore
 
-        inst = ntcore.NetworkTableInstance.getDefault()
-        table = inst.getTable(f"{nt_base}/config")
+        inst = ntcore.NetworkTableInstance.get_default()
+        table = inst.get_table(f"{nt_base}/config")
 
         paths: list[str] = []
         hashes: list[str] = []
@@ -406,7 +416,7 @@ def publish_config_metadata(
             except OSError:
                 hashes.append("error")
 
-        table.putStringArray("files", paths)
-        table.putStringArray("sha256", hashes)
+        table.put_string_array("files", paths)
+        table.put_string_array("sha256", hashes)
     except ImportError:
         pass  # ntcore unavailable outside robot environment

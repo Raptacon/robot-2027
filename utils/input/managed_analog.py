@@ -36,7 +36,7 @@ parameter, the auto-generated NT property for that parameter is ignored
 (to prevent conflicts).  Changes to the custom NT value are applied
 automatically each scheduler cycle::
 
-    analog = factory.getAnalog("drivetrain.speed")
+    analog = factory.get_analog("drivetrain.speed")
     analog.mapParamToNtPath("/SmartDashboard/Drivetrain speed", "scale")
     # Now SmartDashboard "Drivetrain speed" controls the scale property.
     analog.unmap("scale")      # Revert to auto-generated NT control
@@ -164,7 +164,7 @@ class ManagedAnalog(NtMappingMixin):
         self._last_slew_output = shaped
         return shaped
 
-    def getRaw(self) -> float:
+    def get_raw(self) -> float:
         """Return the unmodified raw HID value."""
         return self._accessor()
 
@@ -217,7 +217,7 @@ class ManagedAnalog(NtMappingMixin):
             self._slew_limiter = None
             return
         try:
-            from wpimath.filter import SlewRateLimiter
+            from wpimath import SlewRateLimiter
 
             neg_rate = self._extra.get("negative_slew_rate", -self._slew_rate)
             initial = getattr(self, "_last_slew_output", 0.0)

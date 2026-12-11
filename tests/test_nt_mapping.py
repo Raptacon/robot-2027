@@ -139,9 +139,9 @@ class TestAnalogNtMapping:
         assert "scale" in analog.mapped_params
 
         # NT entry should exist with current value as default
-        entry = ntcore.NetworkTableInstance.getDefault().getEntry(path)
+        entry = ntcore.NetworkTableInstance.get_default().get_entry(path)
         assert entry.exists()
-        assert entry.getDouble(0.0) == 2.0
+        assert entry.get_double(0.0) == 2.0
 
     def test_map_deadband_creates_entry(self):
         action = _make_action(deadband=0.1)
@@ -207,8 +207,8 @@ class TestAnalogNtMapping:
         analog.mapParamToNtPath(path, "scale")
 
         # Simulate dashboard changing the value
-        entry = ntcore.NetworkTableInstance.getDefault().getEntry(path)
-        entry.setDouble(3.5)
+        entry = ntcore.NetworkTableInstance.get_default().get_entry(path)
+        entry.set_double(3.5)
 
         analog._sync_custom_maps()
         assert analog.scale == 3.5
@@ -220,8 +220,8 @@ class TestAnalogNtMapping:
 
         analog.mapParamToNtPath(path, "deadband")
 
-        entry = ntcore.NetworkTableInstance.getDefault().getEntry(path)
-        entry.setDouble(0.15)
+        entry = ntcore.NetworkTableInstance.get_default().get_entry(path)
+        entry.set_double(0.15)
 
         analog._sync_custom_maps()
         assert analog.deadband == 0.15
@@ -233,8 +233,8 @@ class TestAnalogNtMapping:
 
         analog.mapParamToNtPath(path, "inversion")
 
-        entry = ntcore.NetworkTableInstance.getDefault().getEntry(path)
-        entry.setBoolean(True)
+        entry = ntcore.NetworkTableInstance.get_default().get_entry(path)
+        entry.set_boolean(True)
 
         analog._sync_custom_maps()
         assert analog.inversion is True
@@ -256,8 +256,8 @@ class TestAnalogNtMapping:
     def test_map_does_not_overwrite_existing_entry(self):
         """If NT entry already exists, don't overwrite with default."""
         path = self._nt_path("existing_value")
-        entry = ntcore.NetworkTableInstance.getDefault().getEntry(path)
-        entry.setDouble(7.5)
+        entry = ntcore.NetworkTableInstance.get_default().get_entry(path)
+        entry.set_double(7.5)
 
         action = _make_action(scale=1.0)
         analog = ManagedAnalog(action, lambda: 0.0)
