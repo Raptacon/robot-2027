@@ -19,11 +19,6 @@ from robot import MyRobot
 
 _STEP_PERIOD = (MyRobot.kDefaultPeriod / 1000) - 0.001
 
-pytestmark = pytest.mark.skipif(
-    not hasattr(DriverStationSim, "setTest"), reason="RobotPy 2027 replaces test mode with op modes"
-)
-
-
 def connect(stick: XboxControllerSim) -> XboxControllerSim:
     """Tell the simulator this controller has its 6 axes, 15 buttons (2027 Xbox layout) and 1 POV, so the robot sees it as connected."""
     stick.set_axes_available(6)
