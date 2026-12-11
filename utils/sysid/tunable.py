@@ -37,8 +37,8 @@ import dataclasses
 import logging
 
 import ntcore
-import wpilib
 
+from utils.dashboard import Choice
 from utils.sysid.settings import SysIdSettings
 
 log = logging.getLogger(__name__)
@@ -99,13 +99,10 @@ class TunableSettings:
             field.name: table.get_double_topic(field.name).get_entry(getattr(default, field.name))
             for field in dataclasses.fields(SysIdSettings)
         }
-        self._preset_chooser = wpilib.SendableChooser()
+        self._preset_choice = Choice(f"SysId {name} preset", CONFIG_DEFAULT, on_change=self.load_preset)
         for preset in self.presets:
-            if preset == CONFIG_DEFAULT:
-                self._preset_chooser.setDefaultOption(preset, preset)
-            else:
-                self._preset_chooser.addOption(preset, preset)
-        self._preset_chooser.on_change(self.load_preset)
+            if preset != CONFIG_DEFAULT:
+                self._preset_choice.add(preset)
         self.load_preset(CONFIG_DEFAULT)
 
     def load_preset(self, preset: str) -> None:
@@ -134,4 +131,4 @@ class TunableSettings:
 
     def publish(self) -> None:
         """Show the preset chooser on the dashboard as ``SysId <name> preset``."""
-        wpilib.SmartDashboard.putData(f"SysId {self.name} preset", self._preset_chooser)
+        self._preset_choice.publish()

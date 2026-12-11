@@ -25,17 +25,17 @@ import logging
 from collections.abc import Callable
 
 import commands2
-import ntcore
 import wpilib
 from commands2.button import Trigger
 
+from utils.dashboard import Choice
 from utils.sysid.routines import SysIdTests
 from utils.sysid.tunable import TunableSettings
 
 log = logging.getLogger(__name__)
 
 DASHBOARD_KEY = "Characterization"
-"""The chooser's name on the dashboard (under ``/SmartDashboard/``)."""
+"""The chooser's name on the dashboard (under ``/Tunables/``)."""
 
 
 def is_test_enabled() -> bool:
@@ -61,18 +61,12 @@ class CharacterizationChooser:
     """
 
     def __init__(self, default_name: str, default_command: commands2.Command) -> None:
-        self._chooser = wpilib.SendableChooser()
+        self._choice = Choice(DASHBOARD_KEY, default_name)
         self._commands: dict[str, commands2.Command] = {default_name: default_command}
         self._default_name = default_name
-        self._chooser.setDefaultOption(default_name, default_name)
-        self.names = [default_name]
+        self.names = self._choice.options
         self.running: commands2.Command | None = None
         self._tunables: list[TunableSettings] = []
-        self._selected_pub = (
-            ntcore.NetworkTableInstance.get_default()
-            .get_string_topic(f"/SmartDashboard/{DASHBOARD_KEY}/selected")
-            .publish()
-        )
 
     def add(self, name: str, command: commands2.Command) -> None:
         """Add an option.
@@ -84,8 +78,7 @@ class CharacterizationChooser:
         if name in self._commands:
             raise ValueError(f"Characterization chooser already has {name!r}")
         self._commands[name] = command
-        self._chooser.addOption(name, name)
-        self.names.append(name)
+        self._choice.add(name)
 
     def add_sysid(self, tests: SysIdTests) -> None:
         """Add a mechanism's SysId tests, named like ``"SysId drive: dynamic forward"``."""
@@ -104,7 +97,7 @@ class CharacterizationChooser:
     @property
     def selected_name(self) -> str:
         """The name of the option picked on the dashboard (or with the controller)."""
-        return self._chooser.get_selected() or self._default_name
+        return self._choice.selected()
 
     def selected(self) -> commands2.Command:
         """The command for the picked option."""
@@ -120,7 +113,7 @@ class CharacterizationChooser:
         """
         if name not in self._commands:
             raise KeyError(f"No characterization option named {name!r}")
-        self._selected_pub.set(name)
+        self._choice.pick(name)
         log.info("Characterization: picked %r", name)
 
     def step(self, offset: int) -> None:
@@ -162,6 +155,6 @@ class CharacterizationChooser:
 
     def publish(self) -> None:
         """Show the chooser on the dashboard as ``Characterization``, and each SysId preset chooser."""
-        wpilib.SmartDashboard.putData(DASHBOARD_KEY, self._chooser)
+        self._choice.publish()
         for tunable in self._tunables:
             tunable.publish()

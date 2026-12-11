@@ -54,6 +54,7 @@ from commands.drive.teleop_drive import TeleopDrive, TeleopSettings
 from commands.drive.x_lock import XLock
 from subsystem.drivetrain.drivetrain import Drivetrain
 from utils.input import InputFactory
+from utils.dashboard import button
 from utils.sysid.chooser import CharacterizationChooser
 
 SNAP_ACTIONS = {
@@ -132,5 +133,5 @@ def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain) -> Charact
         next_option=Trigger(factory.get_button("characterization.next_test").get),
         previous_option=Trigger(factory.get_button("characterization.previous_test").get),
     )
-    wpilib.SmartDashboard.putData("Characterization/Calibrate offsets", CalibrateOffsets(drivetrain))
+    button("Characterization/Calibrate offsets", CalibrateOffsets(drivetrain))
     return chooser

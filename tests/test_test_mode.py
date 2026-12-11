@@ -31,7 +31,7 @@ def step(seconds):
 
 def pick_on_dashboard(option):
     """Pick an option on the dashboard's Characterization chooser, like a driver would."""
-    topic = ntcore.NetworkTableInstance.get_default().get_string_topic("/SmartDashboard/Characterization/selected")
+    topic = ntcore.NetworkTableInstance.get_default().get_string_topic("/Tunables/Characterization/selected/tune")
     publisher = topic.publish()
     publisher.set(option)
     return publisher

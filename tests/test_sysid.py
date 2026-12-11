@@ -11,6 +11,7 @@ import importlib
 import math
 
 import commands2
+import tunables
 import ntcore
 import pytest
 import wpilib
@@ -231,15 +232,15 @@ class TestDashboardSettings:
         assert tests.tunable.current().timeout_s == pytest.approx(15.0)
 
     def test_picking_a_preset_on_the_dashboard_loads_it(self):
+        # A real robot registers the NetworkTables backend itself; this test has no robot.
+        inst = ntcore.NetworkTableInstance.get_default()
+        tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(inst, "/Tunables"))
         tests = SysIdTests(FakeMotor().mechanism(SysIdSettings(step_volts=4.0)))
         tests.tunable.publish()
-        wpilib.SmartDashboard.updateValues()
-        topic = ntcore.NetworkTableInstance.get_default().get_string_topic("/SmartDashboard/SysId fake preset/selected")
-        publisher = topic.publish()
-        publisher.set("Gentle")
-        wpilib.SmartDashboard.updateValues()
+        tunables.TunableRegistry.update()
+        tests.tunable._preset_choice.pick("Gentle")
+        tunables.TunableRegistry.update()
         assert tests.tunable.current().step_volts == pytest.approx(2.0)
-        publisher.close()
 
 
 class TestChooser:

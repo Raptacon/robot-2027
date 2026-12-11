@@ -247,4 +247,4 @@ class SysIdTests:
 
 
 def _direction(forward: bool) -> SysIdRoutine.Direction:
-    return SysIdRoutine.Direction.kForward if forward else SysIdRoutine.Direction.kReverse
+    return SysIdRoutine.Direction.FORWARD if forward else SysIdRoutine.Direction.REVERSE
