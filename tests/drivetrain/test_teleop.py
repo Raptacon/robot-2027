@@ -143,10 +143,10 @@ class TestTeleopBothAlliances:
     def test_stick_forward_moves_away_from_the_driver(self, sim_drive, red):
         driver = Driver(sim_drive, red=red)
         driver.teleop.reset_heading()  # robot faces away from the driver
-        start_x = driver.drive.pose.X()
+        start_x = driver.drive.pose.x
         driver.forward = 1.0
         driver.run(1.0)
-        moved = driver.drive.pose.X() - start_x
+        moved = driver.drive.pose.x - start_x
         # Away from the blue wall is +x; away from the red wall is -x.
         assert (moved < -1.0) if red else (moved > 1.0)
         # Either way the robot drove toward its own front, without turning.
@@ -158,7 +158,7 @@ class TestTeleopBothAlliances:
         driver.teleop.reset_heading()
         driver.left = 1.0
         driver.run(1.0)
-        y = driver.drive.pose.Y()
+        y = driver.drive.pose.y
         assert (y < -1.0) if red else (y > 1.0)
 
     def test_snap_turns_to_face_the_drivers_left(self, sim_drive, red):
@@ -226,8 +226,8 @@ class TestTeleopModes:
         driver.forward = 1.0
         driver.run(1.0)
         end = driver.drive.pose
-        assert end.Y() - start.Y() > 1.0  # its front points +y on the field
-        assert abs(end.X() - start.X()) < 0.1
+        assert end.y - start.y > 1.0  # its front points +y on the field
+        assert abs(end.x - start.x) < 0.1
 
     def test_slow_mode_limits_speed(self, sim_drive):
         driver = Driver(sim_drive)
@@ -267,7 +267,7 @@ class TestXLock:
         driver.teleop.initialize()
         driver.forward = 1.0
         driver.run(1.0)
-        assert driver.drive.pose.X() > 1.0
+        assert driver.drive.pose.x > 1.0
 
 
 def test_unknown_alliance_counts_as_blue():

@@ -140,11 +140,11 @@ class _ModulePhysics:
         """Run both motors for one short step at battery voltage ``vbus``."""
         self.drive.step(self.drive_sim.get_applied_output() * vbus, dt_s)
         self.steer.step(self.steer_sim.get_applied_output() * vbus, dt_s)
-        # The SPARK MAX simulator wants the speed in its own (converted) units.
+        # The SPARK MAX simulator wants the speed in its native units: RPM of the motor.
         _keep_encoder_resets(self.drive_sim)
         _keep_encoder_resets(self.steer_sim)
-        self.drive_sim.iterate(self.drive.velocity * self.drive_m_per_rot, vbus, dt_s)
-        self.steer_sim.iterate(self.steer.velocity * self.steer_rad_per_rot, vbus, dt_s)
+        self.drive_sim.iterate(self.drive.velocity * 60.0, vbus, dt_s)
+        self.steer_sim.iterate(self.steer.velocity * 60.0, vbus, dt_s)
         # The REV simulator's own current estimate doesn't know our motor
         # model (it can come back NaN), so report the plant's current instead.
         self.drive_sim.set_motor_current(self.drive.current_amps)

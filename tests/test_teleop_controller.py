@@ -50,21 +50,21 @@ def test_left_stick_forward_drives_away_from_the_driver(control, robot, red):
     with control.run_robot():
         start_teleop(control, red)
         press(stick, stick.set_start_button)  # re-zero: robot faces away from the driver
-        start_x = robot.drivetrain.pose.X()
+        start_x = robot.drivetrain.pose.x
 
         stick.set_left_y(-1.0)  # stick pushed up reads -1
         stick.notify_new_data()
         step(1.0)
-        moved = robot.drivetrain.pose.X() - start_x
+        moved = robot.drivetrain.pose.x - start_x
         assert (moved < -1.0) if red else (moved > 1.0)
         assert robot.sim_physics.true_pose.x_m > 1.0  # toward the robot's own front
 
         stick.set_left_y(0.0)
         stick.set_left_x(-1.0)  # stick pushed left reads -1
         stick.notify_new_data()
-        start_y = robot.drivetrain.pose.Y()
+        start_y = robot.drivetrain.pose.y
         step(1.5)
-        moved = robot.drivetrain.pose.Y() - start_y
+        moved = robot.drivetrain.pose.y - start_y
         assert (moved < -1.0) if red else (moved > 1.0)
 
 
@@ -93,4 +93,4 @@ def test_x_button_holds_the_wheels_in_an_x(control, robot):
         stick.set_left_y(-1.0)
         stick.notify_new_data()
         step(1.0)
-        assert robot.drivetrain.pose.X() > 1.0  # teleop took over again
+        assert robot.drivetrain.pose.x > 1.0  # teleop took over again

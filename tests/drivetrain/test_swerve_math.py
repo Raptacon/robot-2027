@@ -218,6 +218,6 @@ class TestPoseExp:
         ours = pose_exp(start, speeds, dt)
         twist = geometry.Twist2d(speeds.vx_mps * dt, speeds.vy_mps * dt, speeds.omega_rad_per_s * dt)
         theirs = geometry.Pose2d(1.0, 2.0, geometry.Rotation2d(0.5)).exp(twist)
-        assert ours.x_m == pytest.approx(theirs.X())
-        assert ours.y_m == pytest.approx(theirs.Y())
+        assert ours.x_m == pytest.approx(theirs.x)
+        assert ours.y_m == pytest.approx(theirs.y)
         assert angle_error(ours.heading_rad, theirs.rotation().radians()) < 1e-9

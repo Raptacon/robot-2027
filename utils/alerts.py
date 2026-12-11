@@ -6,9 +6,11 @@ AdvantageScope all show them) while ``set(True)``. Make alerts with
 :func:`error_alert`, :func:`warning_alert` and :func:`info_alert` so the
 urgency names (``HIGH``, ``MEDIUM``, ``LOW``) are in one place.
 
-Every alert needs an ``id`` that no other alert uses. It defaults to the
-text, which is fine for a message that never changes. Pass ``alert_id`` when
-you change the text later with ``set_text``.
+Every alert needs an ``id``, and WPILib allows only one alert per id. It
+defaults to the text, which is fine for a message that never changes. Pass
+``alert_id`` when you change the text later with ``set_text``. Asking for an
+id that already exists gives back that same alert (with the new text), so
+building a second drivetrain in a test doesn't fail.
 
 Example:
     >>> from utils.alerts import error_alert
@@ -18,6 +20,9 @@ Example:
 """
 
 from wpiutil import Alert
+
+_alerts: dict[str, Alert] = {}
+"""Every alert made so far, by id: WPILib allows only one alert per id."""
 
 __all__ = ["Alert", "error_alert", "info_alert", "warning_alert"]
 
@@ -29,7 +34,7 @@ def error_alert(text: str, alert_id: str | None = None) -> Alert:
         text: The message the dashboard shows.
         alert_id: A name no other alert uses (the text when left out).
     """
-    return Alert(alert_id or text, text, Alert.Level.HIGH)
+    return _make(alert_id or text, text, Alert.Level.HIGH)
 
 
 def warning_alert(text: str, alert_id: str | None = None) -> Alert:
@@ -39,7 +44,7 @@ def warning_alert(text: str, alert_id: str | None = None) -> Alert:
         text: The message the dashboard shows.
         alert_id: A name no other alert uses (the text when left out).
     """
-    return Alert(alert_id or text, text, Alert.Level.MEDIUM)
+    return _make(alert_id or text, text, Alert.Level.MEDIUM)
 
 
 def info_alert(text: str, alert_id: str | None = None) -> Alert:
@@ -49,4 +54,14 @@ def info_alert(text: str, alert_id: str | None = None) -> Alert:
         text: The message the dashboard shows.
         alert_id: A name no other alert uses (the text when left out).
     """
-    return Alert(alert_id or text, text, Alert.Level.LOW)
+    return _make(alert_id or text, text, Alert.Level.LOW)
+
+
+def _make(alert_id: str, text: str, level: Alert.Level) -> Alert:
+    """The alert with this id: the one made earlier (new text), or a new one."""
+    alert = _alerts.get(alert_id)
+    if alert is None:
+        alert = _alerts[alert_id] = Alert(alert_id, text, level)
+    else:
+        alert.set_text(text)
+    return alert

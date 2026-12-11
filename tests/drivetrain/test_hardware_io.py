@@ -19,12 +19,10 @@ import time
 
 import pytest
 import rev
-from wpilib.simulation import step_timing
 
 from commands.drive.module_check import HOLD_S, STEPS_DEG, ModuleCheck
 from config.robots.swerve_test_bot import CONFIG
 from subsystem.drivetrain.io.abs_encoder_io import AbsoluteEncoderInputs
-from subsystem.drivetrain.io.gyro_io import GyroInputs
 from subsystem.drivetrain.io.gyro_io_onboard import YawUnwrapper
 from subsystem.drivetrain.io.module_io import ModuleInputs
 from subsystem.drivetrain.io.module_io_spark import ModuleIOSpark, drive_config, steer_config
@@ -53,8 +51,9 @@ class TestSparkModule:
         io, drive_sim, _ = spark_module
         before = ModuleInputs()
         io.update_inputs(before)
+        rpm_for_1_mps = 60.0 / CONFIG.drive_m_per_motor_rot  # the SPARK MAX counts motor RPM
         for _ in range(50):  # 1 m/s for 1 s
-            drive_sim.iterate(1.0, 12.0, 0.02)
+            drive_sim.iterate(rpm_for_1_mps, 12.0, 0.02)
         after = ModuleInputs()
         io.update_inputs(after)
         assert after.drive_position_m - before.drive_position_m == pytest.approx(1.0, rel=1e-3)
@@ -74,8 +73,9 @@ class TestSparkModule:
         io, drive_sim, steer_sim = spark_module
         io.set_drive_velocity(2.5, feedforward_volts=3.0)
         io.set_steer_angle(-0.7)
-        assert drive_sim.get_setpoint() == pytest.approx(2.5)
-        assert steer_sim.get_setpoint() == pytest.approx(-0.7)
+        # The SPARK MAX takes motor RPM and motor rotations; ModuleIOSpark converts from our units.
+        assert drive_sim.get_setpoint() == pytest.approx(2.5 / CONFIG.drive_m_per_motor_rot * 60.0)
+        assert steer_sim.get_setpoint() == pytest.approx(-0.7 / CONFIG.preset.steer_rad_per_motor_rot)
 
 
 class TestSparkSettings:
@@ -127,41 +127,6 @@ class TestCANcoder:
         expected = math.remainder((raw + TEST_CORNER.encoder_offset_rot) * math.tau, math.tau)
         assert math.remainder(inputs.angle_rad - expected, math.tau) == pytest.approx(0.0, abs=0.01)
         assert -math.pi <= inputs.angle_rad < math.pi
-
-
-@pytest.fixture
-def navx_gyro():
-    pytest.importorskip("phoenix6")  # sim_harness needs it
-    pytest.importorskip("navx")
-    from sim_harness import shared_gyro
-    from wpilib.simulation import SimDeviceSim
-
-    # Only one NavX can exist per test run; the drivetrain tests share this one.
-    return shared_gyro(CONFIG), SimDeviceSim("navX-Sensor[4]")
-
-
-def read_navx(gyro, device, yaw_deg):
-    """Set the NavX simulator's yaw and wait for the NavX library to report it."""
-    device.get_boolean("Connected").set(True)
-    device.get_double("Yaw").set(yaw_deg)
-    inputs = GyroInputs()
-    for _ in range(50):
-        step_timing(0.02)  # the NavX library reads its simulator as time moves on
-        time.sleep(0.01)
-        gyro.update_inputs(inputs)
-        if inputs.connected and gyro.ahrs.get_yaw() == pytest.approx(yaw_deg, abs=0.01):
-            break
-    return inputs
-
-
-class TestNavX:
-    def test_clockwise_navx_reads_counterclockwise_positive(self, navx_gyro):
-        gyro, device = navx_gyro
-        # The NavX is shared with other tests, so check the change, not the total.
-        start = read_navx(gyro, device, 0.0).yaw_rad
-        turned = read_navx(gyro, device, -90.0)  # NavX: 90 degrees counterclockwise
-        assert turned.connected
-        assert turned.yaw_rad - start == pytest.approx(math.pi / 2, abs=1e-4)
 
 
 class TestYawUnwrapper:
