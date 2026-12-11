@@ -20,6 +20,16 @@ from robot import MyRobot
 _STEP_PERIOD = (MyRobot.kDefaultPeriod / 1000) - 0.001
 
 
+def connect(stick: XboxControllerSim) -> XboxControllerSim:
+    """Tell the simulator this controller has its 6 axes, 15 buttons (2027 Xbox layout) and 1 POV, so the robot sees it as connected."""
+    stick.set_axes_available(6)
+    stick.set_axes_maximum_index(5)
+    stick.set_buttons_available(15)
+    stick.set_buttons_maximum_index(14)
+    stick.set_povs_available(1)
+    return stick
+
+
 def step(seconds):
     for _ in range(round(seconds / 0.02)):
         DriverStationSim.notify_new_data()
@@ -28,9 +38,9 @@ def step(seconds):
 
 def start_teleop(control, red):
     control.step_timing(seconds=0.5, autonomous=False, enabled=False)
-    station = hal.AllianceStationID.kRed1 if red else hal.AllianceStationID.kBlue1
+    station = hal.AllianceStationID.RED_1 if red else hal.AllianceStationID.BLUE_1
     DriverStationSim.set_alliance_station_id(station)
-    DriverStationSim.setAutonomous(False)
+    DriverStationSim.set_robot_mode(hal.RobotMode.TELEOPERATED)
     DriverStationSim.set_enabled(True)
     step(0.1)
 
@@ -46,10 +56,10 @@ def press(stick, setter, seconds=0.1):
 
 @pytest.mark.parametrize("red", [False, True], ids=["blue", "red"])
 def test_left_stick_forward_drives_away_from_the_driver(control, robot, red):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     with control.run_robot():
         start_teleop(control, red)
-        press(stick, stick.set_start_button)  # re-zero: robot faces away from the driver
+        press(stick, stick.set_menu_button)  # re-zero: robot faces away from the driver
         start_x = robot.drivetrain.pose.x
 
         stick.set_left_y(-1.0)  # stick pushed up reads -1
@@ -69,7 +79,7 @@ def test_left_stick_forward_drives_away_from_the_driver(control, robot, red):
 
 
 def test_right_stick_right_turns_clockwise(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     with control.run_robot():
         start_teleop(control, red=False)
         stick.set_right_x(1.0)
@@ -79,7 +89,7 @@ def test_right_stick_right_turns_clockwise(control, robot):
 
 
 def test_x_button_holds_the_wheels_in_an_x(control, robot):
-    stick = XboxControllerSim(0)
+    stick = connect(XboxControllerSim(0))
     with control.run_robot():
         start_teleop(control, red=False)
         stick.set_x_button(True)

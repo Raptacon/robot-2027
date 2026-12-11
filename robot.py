@@ -6,6 +6,7 @@ import typing
 
 import commands2
 import telemetry
+import tunables
 import wpilib
 
 from commands.drive.bindings import bind_driver_controls, bind_test_controls
@@ -68,7 +69,7 @@ class MyRobot(commands2.TimedCommandRobot):
         """Build the drivetrain from the robot config's SPARK MAXes, CANcoders and gyro.
 
         The same code runs in the simulator: there the vendor libraries
-        simulate the devices, and ``physics.py`` moves them.
+        simulate the devices, and ``physics.py`` moves them (from ``simulation_periodic``).
 
         Returns:
             The :class:`Drivetrain`.
@@ -119,6 +120,20 @@ class MyRobot(commands2.TimedCommandRobot):
 
     def robot_periodic(self) -> None:
         self.__frameTimingPeriodic()
+
+    def simulation_init(self) -> None:
+        """Simulation only: start the physics that moves the simulated motors, wheels and sensors."""
+        from physics import PhysicsEngine
+        from utils.sim.sdl2_controller_bridge import start_controller_bridge
+
+        start_controller_bridge()  # a Mac's Xbox or PlayStation controller (does nothing elsewhere)
+        self.sim_field = wpilib.Field2d()
+        tunables.publish("Field", self.sim_field)
+        self.sim_engine = PhysicsEngine(self.sim_field, self)
+
+    def simulation_periodic(self) -> None:
+        """Simulation only: move the simulated robot forward one loop."""
+        self.sim_engine.update_sim(wpilib.Timer.get_timestamp(), self.get_period())
 
     def disabled_init(self) -> None:
         """This function is called once each time the robot enters Disabled mode."""

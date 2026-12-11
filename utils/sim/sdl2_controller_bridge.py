@@ -46,6 +46,7 @@ import sys
 import threading
 import time
 
+import hal
 import hal.simulation
 import wpilib
 
@@ -54,7 +55,7 @@ def start_controller_bridge() -> None:
     """Start the SDL2 controller bridge if running on macOS.
 
     Safe to call on any platform — returns immediately on non-Mac systems.
-    Should be called once during ``PhysicsEngine.__init__``.
+    Called once from ``robot.py``'s ``simulation_init``.
     """
     if sys.platform != "darwin":
         return
@@ -69,29 +70,34 @@ def start_controller_bridge() -> None:
 
     # --- Mapping tables: SDL2 game controller → WPILib XboxController ---
 
-    # SDL2 axis constant → WPILib axis index
+    # SDL2 axis constant → WPILib axis index (``XboxController.Axis``)
     axis_map = {
-        sdl2.SDL_CONTROLLER_AXIS_LEFTX: 0,  # kLeftX
-        sdl2.SDL_CONTROLLER_AXIS_LEFTY: 1,  # kLeftY
-        sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT: 2,  # kLeftTrigger
-        sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT: 3,  # kRightTrigger
-        sdl2.SDL_CONTROLLER_AXIS_RIGHTX: 4,  # kRightX
-        sdl2.SDL_CONTROLLER_AXIS_RIGHTY: 5,  # kRightY
+        sdl2.SDL_CONTROLLER_AXIS_LEFTX: 0,  # LEFT_X
+        sdl2.SDL_CONTROLLER_AXIS_LEFTY: 1,  # LEFT_Y
+        sdl2.SDL_CONTROLLER_AXIS_RIGHTX: 2,  # RIGHT_X
+        sdl2.SDL_CONTROLLER_AXIS_RIGHTY: 3,  # RIGHT_Y
+        sdl2.SDL_CONTROLLER_AXIS_TRIGGERLEFT: 4,  # LEFT_TRIGGER
+        sdl2.SDL_CONTROLLER_AXIS_TRIGGERRIGHT: 5,  # RIGHT_TRIGGER
     }
 
-    # SDL2 button constant → bit index in HAL button bitmask.
-    # WPILib buttons are 1-based: bit 0 = button 1 (A), bit 1 = button 2 (B), etc.
+    # SDL2 button constant → WPILib button index (``XboxController.Button``, 0-based).
+    # RobotPy 2027's Xbox layout also has the D-pad as buttons 11 to 14.
     button_map = {
         sdl2.SDL_CONTROLLER_BUTTON_A: 0,
         sdl2.SDL_CONTROLLER_BUTTON_B: 1,
         sdl2.SDL_CONTROLLER_BUTTON_X: 2,
         sdl2.SDL_CONTROLLER_BUTTON_Y: 3,
-        sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER: 4,
-        sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: 5,
-        sdl2.SDL_CONTROLLER_BUTTON_BACK: 6,
-        sdl2.SDL_CONTROLLER_BUTTON_START: 7,
-        sdl2.SDL_CONTROLLER_BUTTON_LEFTSTICK: 8,
-        sdl2.SDL_CONTROLLER_BUTTON_RIGHTSTICK: 9,
+        sdl2.SDL_CONTROLLER_BUTTON_BACK: 4,  # VIEW
+        sdl2.SDL_CONTROLLER_BUTTON_GUIDE: 5,  # XBOX
+        sdl2.SDL_CONTROLLER_BUTTON_START: 6,  # MENU
+        sdl2.SDL_CONTROLLER_BUTTON_LEFTSTICK: 7,
+        sdl2.SDL_CONTROLLER_BUTTON_RIGHTSTICK: 8,
+        sdl2.SDL_CONTROLLER_BUTTON_LEFTSHOULDER: 9,
+        sdl2.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: 10,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP: 11,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN: 12,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT: 13,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: 14,
     }
 
     # D-pad buttons for POV conversion (up, down, left, right order)
@@ -103,24 +109,25 @@ def start_controller_bridge() -> None:
     ]
 
     def _dpad_to_pov(up, down, left, right):
-        """Convert four d-pad booleans to a WPILib POV angle (-1 if released)."""
+        """Convert four d-pad booleans to a HAL POV (centered if released)."""
+        pov = hal._wpi_hal.JoystickPOV
         if up and right:
-            return 45
+            return pov.RIGHT_UP
         if right and down:
-            return 135
+            return pov.RIGHT_DOWN
         if down and left:
-            return 225
+            return pov.LEFT_DOWN
         if left and up:
-            return 315
+            return pov.LEFT_UP
         if up:
-            return 0
+            return pov.UP
         if right:
-            return 90
+            return pov.RIGHT
         if down:
-            return 180
+            return pov.DOWN
         if left:
-            return 270
-        return -1
+            return pov.LEFT
+        return pov.CENTERED
 
     def _bridge_thread():
         sdl2.SDL_SetHint(sdl2.SDL_HINT_JOYSTICK_MFI, b"1")
@@ -148,10 +155,13 @@ def start_controller_bridge() -> None:
                 f"SDL2 bridge: '{gc_name}' → HAL joystick port {port}. "
                 f"Do NOT assign this controller in the sim GUI System Joystick panel."
             )
-            hal.simulation.setJoystickAxisCount(port, 6)
-            hal.simulation.setJoystickButtonCount(port, 10)
-            hal.simulation.setJoystickPOVCount(port, 1)
-            hal.simulation.setJoystickIsXbox(port, True)
+            hal.simulation.set_joystick_axes_available(port, 6)
+            hal.simulation.set_joystick_axes_maximum_index(port, 5)
+            hal.simulation.set_joystick_buttons_available(port, 15)
+            hal.simulation.set_joystick_buttons_maximum_index(port, 14)
+            hal.simulation.set_joystick_povs_available(port, 1)
+            hal.simulation.set_joystick_povs_maximum_index(port, 0)
+            hal.simulation.set_joystick_is_gamepad(port, True)
             hal.simulation.set_joystick_name(port, gc_name or "SDL2 Controller")
             controllers.append((gc, port))
 
@@ -171,18 +181,17 @@ def start_controller_bridge() -> None:
                     raw = sdl2.SDL_GameControllerGetAxis(gc, sdl_axis)
                     hal.simulation.set_joystick_axis(port, wpi_axis, raw / 32767.0)
 
-                # Buttons → packed bitmask
-                buttons = 0
-                for sdl_btn, bit_index in button_map.items():
-                    if sdl2.SDL_GameControllerGetButton(gc, sdl_btn):
-                        buttons |= 1 << bit_index
-                hal.simulation.setJoystickButtonsValue(port, buttons)
+                # Buttons
+                for sdl_btn, button_index in button_map.items():
+                    hal.simulation.set_joystick_button(
+                        port, button_index, bool(sdl2.SDL_GameControllerGetButton(gc, sdl_btn))
+                    )
 
                 # D-pad → POV angle
                 dpad = [bool(sdl2.SDL_GameControllerGetButton(gc, b)) for b in dpad_buttons]
                 hal.simulation.set_joystick_pov(port, 0, _dpad_to_pov(*dpad))
 
-            hal.simulation.notifyDriverStationNewData()
+            hal.simulation.notify_driver_station_new_data()
             time.sleep(0.01)
 
     t = threading.Thread(target=_bridge_thread, daemon=True, name="sdl2-controller-bridge")

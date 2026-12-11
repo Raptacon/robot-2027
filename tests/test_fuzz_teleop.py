@@ -64,6 +64,7 @@ How it detects crashes:
       process so tests can't interfere with each other.
 """
 
+import hal
 import random
 from dataclasses import dataclass, field
 
@@ -76,6 +77,20 @@ from robot import MyRobot
 # Step slightly under the robot's periodic period to avoid triggering
 # loop overrun detection (which fires at exactly the period boundary).
 _STEP_PERIOD = (MyRobot.kDefaultPeriod / 1000) - 0.001
+
+
+POV_DIRECTIONS = {
+    -1: wpilib.POVDirection.CENTER,
+    0: wpilib.POVDirection.UP,
+    45: wpilib.POVDirection.UP_RIGHT,
+    90: wpilib.POVDirection.RIGHT,
+    135: wpilib.POVDirection.DOWN_RIGHT,
+    180: wpilib.POVDirection.DOWN,
+    225: wpilib.POVDirection.DOWN_LEFT,
+    270: wpilib.POVDirection.LEFT,
+    315: wpilib.POVDirection.UP_LEFT,
+}
+"""A POV angle in degrees (-1 for none) as the 2027 simulator wants it."""
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +131,16 @@ class ControllerInputs:
     pov: int = -1
 
 
+def connect(stick: XboxControllerSim) -> XboxControllerSim:
+    """Declare the controller's 6 axes, 15 buttons (2027 Xbox layout) and 1 POV, so the robot sees it as connected."""
+    stick.set_axes_available(6)
+    stick.set_axes_maximum_index(5)
+    stick.set_buttons_available(15)
+    stick.set_buttons_maximum_index(14)
+    stick.set_povs_available(1)
+    return stick
+
+
 def apply_inputs(sim: XboxControllerSim, inputs: ControllerInputs):
     """Push a ControllerInputs snapshot into the simulated Xbox controller.
 
@@ -127,8 +152,8 @@ def apply_inputs(sim: XboxControllerSim, inputs: ControllerInputs):
     sim.set_left_y(inputs.left_y)
     sim.set_right_x(inputs.right_x)
     sim.set_right_y(inputs.right_y)
-    sim.set_left_trigger_axis(inputs.left_trigger)
-    sim.set_right_trigger_axis(inputs.right_trigger)
+    sim.set_left_trigger(inputs.left_trigger)
+    sim.set_right_trigger(inputs.right_trigger)
 
     sim.set_a_button(inputs.a)
     sim.set_b_button(inputs.b)
@@ -136,12 +161,12 @@ def apply_inputs(sim: XboxControllerSim, inputs: ControllerInputs):
     sim.set_y_button(inputs.y)
     sim.set_left_bumper_button(inputs.left_bumper)
     sim.set_right_bumper_button(inputs.right_bumper)
-    sim.set_back_button(inputs.back)
-    sim.set_start_button(inputs.start)
+    sim.set_view_button(inputs.back)
+    sim.set_menu_button(inputs.start)
     sim.set_left_stick_button(inputs.left_stick)
     sim.set_right_stick_button(inputs.right_stick)
 
-    sim.set_pov(0, inputs.pov)
+    sim.set_pov(0, POV_DIRECTIONS[inputs.pov])
     sim.notify_new_data()
 
 
@@ -305,7 +330,7 @@ def _run_fuzz(
     )
 
     # Create sim controllers for each port
-    sims = [XboxControllerSim(port) for port in range(num_controllers)]
+    sims = [connect(XboxControllerSim(port)) for port in range(num_controllers)]
 
     with control.run_robot():
         # Phase 1: Disabled warm-up
@@ -319,7 +344,7 @@ def _run_fuzz(
         # loop below) instead of control.step_timing because we need per-tick
         # control to inject different random inputs each cycle. control.step_timing
         # steps multiple ticks at once with no per-tick callback.
-        DriverStationSim.setAutonomous(False)
+        DriverStationSim.set_robot_mode(hal.RobotMode.TELEOPERATED)
         DriverStationSim.set_enabled(True)
         DriverStationSim.notify_new_data()
         wpilib.simulation.step_timing(_STEP_PERIOD)

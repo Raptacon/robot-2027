@@ -22,7 +22,6 @@ Example:
 """
 
 import logging
-from collections.abc import Callable
 
 import commands2
 import wpilib
@@ -39,13 +38,8 @@ DASHBOARD_KEY = "Characterization"
 
 
 def is_test_enabled() -> bool:
-    """``True`` while the robot is enabled in test mode.
-
-    RobotPy 2027 replaces test mode with "op modes", so this is always
-    ``False`` there until the op mode move.
-    """
-    is_test: Callable[[], bool] | None = getattr(wpilib.RobotState, "isTest", None)
-    return is_test is not None and is_test() and wpilib.RobotState.is_enabled()
+    """``True`` while the robot is enabled in test mode (``utility`` mode in RobotPy 2027)."""
+    return wpilib.RobotState.is_utility_enabled()
 
 
 class CharacterizationChooser:

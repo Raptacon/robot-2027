@@ -61,7 +61,7 @@ from utils.input.xbox_map import (
     BUTTON_ACCESSORS,
     HID_CHANNEL,
     OUTPUT_ACCESSORS,
-    POV_ANGLE_MAP,
+    POV_DIRECTION_MAP,
     get_input_category,
 )
 
@@ -80,6 +80,7 @@ class ControllerState:
         self.port = port
         self.config = config
         self.controller = wpilib.XboxController(port)
+        _HIDS[port] = self.controller.get_hid()
         # Reverse map: action_qualified_name -> input_name
         self.action_to_input: dict[str, str] = {}
         for input_name, action_list in config.bindings.items():
@@ -247,9 +248,18 @@ def sync_button_nt(btn: ManagedButton) -> None:
 # ---------------------------------------------------------------------------
 
 
+_HIDS: dict[int, wpilib.GenericHID] = {}
+"""The raw HID of each controller port (filled in by :class:`ControllerState`)."""
+
+
+def _hid(port: int) -> wpilib.GenericHID:
+    """The raw HID for a port (for the POV hat and connection state)."""
+    return _HIDS[port]
+
+
 def _is_connected(port: int) -> bool:
     """Check if a joystick is connected (avoids per-cycle warning spam)."""
-    return wpilib.DriverStation.is_joystick_connected(port)
+    return _hid(port).is_connected()
 
 
 def make_button_condition(
@@ -279,8 +289,8 @@ def make_button_condition(
         return lambda: accessor(ctrl) if _is_connected(port) else False
 
     elif category == "pov":
-        target_angle = POV_ANGLE_MAP[input_name]
-        return lambda: ctrl.get_pov() == target_angle if _is_connected(port) else False
+        target_direction = POV_DIRECTION_MAP[input_name]
+        return lambda: _hid(port).get_pov() == target_direction if _is_connected(port) else False
 
     elif category == "axis":
         # BOOLEAN_TRIGGER — axis > threshold = True
@@ -318,8 +328,8 @@ def make_axis_accessor(
         return lambda: (1.0 if accessor(ctrl) else 0.0) if _is_connected(port) else 0.0
 
     elif category == "pov":
-        target_angle = POV_ANGLE_MAP[input_name]
-        return lambda: (1.0 if ctrl.get_pov() == target_angle else 0.0) if _is_connected(port) else 0.0
+        target_direction = POV_DIRECTION_MAP[input_name]
+        return lambda: (1.0 if _hid(port).get_pov() == target_direction else 0.0) if _is_connected(port) else 0.0
 
     else:
         log.error("Cannot make axis accessor for '%s' (category: %s)", input_name, category)
