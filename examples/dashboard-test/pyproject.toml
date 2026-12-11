@@ -1,0 +1,11 @@
+#
+# Dashboard test robot: RobotPy 2027 alpha (SystemCore, Python 3.15)
+#
+
+[tool.robotpy]
+robotpy_version = "2027.0.0a8"
+components = ["all"]
+requires = []
+
+[tool.robotpy.testing]
+isolated = true
