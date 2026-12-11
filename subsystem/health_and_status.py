@@ -14,7 +14,7 @@ class HealthAndStatus(commands2.Subsystem):
     """
     Publishes Power Distribution Panel, RobotController, Driver Station,
     and Linux OS health data to NetworkTables under subsystems/HealthAndStatus/.
-    DataLogManager.logNetworkTables(True) in robot.py captures all entries to
+    DataLogManager.log_network_tables(True) in robot.py captures all entries to
     the wpilog automatically.
 
     Linux metrics (CPU, memory, network) are read from /proc and are skipped
@@ -99,7 +99,7 @@ class HealthAndStatus(commands2.Subsystem):
 
         self._log = logging.getLogger(__name__)
 
-        self._is_sim = wpilib.RobotBase.isSimulation()
+        self._is_sim = wpilib.RobotBase.is_simulation()
         self._last_update: float = 0.0
 
         # PDP may not be present (e.g. bench testing without CAN bus)
@@ -123,10 +123,10 @@ class HealthAndStatus(commands2.Subsystem):
         # PDP per-channel currents — dynamic count, use publishers directly
         self._pdp_channels = []
         if self._has_pdp:
-            nt = NetworkTableInstance.getDefault()
-            pdp_table = nt.getTable("subsystems/HealthAndStatus/pdp")
+            nt = NetworkTableInstance.get_default()
+            pdp_table = nt.get_table("subsystems/HealthAndStatus/pdp")
             self._pdp_channels = [
-                pdp_table.getFloatTopic(f"channel{i}").publish() for i in range(self.pdp.getNumChannels())
+                pdp_table.get_float_topic(f"channel{i}").publish() for i in range(self.pdp.get_num_channels())
             ]
 
     def periodic(self):
@@ -145,10 +145,10 @@ class HealthAndStatus(commands2.Subsystem):
         if not self._has_pdp:
             return
         try:
-            self.pdp_voltage = self.pdp.getVoltage()
-            self.pdp_total_current = self.pdp.getTotalCurrent()
-            self.pdp_temperature = self.pdp.getTemperature()
-            sf = self.pdp.getStickyFaults()
+            self.pdp_voltage = self.pdp.get_voltage()
+            self.pdp_total_current = self.pdp.get_total_current()
+            self.pdp_temperature = self.pdp.get_temperature()
+            sf = self.pdp.get_sticky_faults()
             self.pdp_has_sticky_faults = any(
                 [
                     sf.Brownout,
@@ -160,21 +160,21 @@ class HealthAndStatus(commands2.Subsystem):
                 ]
             )
             for i, entry in enumerate(self._pdp_channels):
-                entry.set(self.pdp.getCurrent(i))
+                entry.set(self.pdp.get_current(i))
         except Exception as e:
             self._log.warning("PDP read failed, disabling PDP telemetry: %s", e)
             self._has_pdp = False
 
     def _log_robot_controller(self):
         rc = wpilib.RobotController
-        self.rc_battery_voltage = rc.getBatteryVoltage()
-        self.rc_brownout_voltage = rc.getBrownoutVoltage()
-        self.rc_input_voltage = rc.getInputVoltage()
+        self.rc_battery_voltage = rc.get_battery_voltage()
+        self.rc_brownout_voltage = rc.get_brownout_voltage()
+        self.rc_input_voltage = rc.get_input_voltage()
         self.rc_input_current = rc.getInputCurrent()
-        self.rc_browned_out = rc.isBrownedOut()
-        self.rc_sys_active = rc.isSysActive()
-        self.rc_cpu_temp = rc.getCPUTemp()
-        self.rc_comms_disable_count = rc.getCommsDisableCount()
+        self.rc_browned_out = rc.is_browned_out()
+        self.rc_sys_active = rc.is_sys_active()
+        self.rc_cpu_temp = rc.get_cpu_temp()
+        self.rc_comms_disable_count = rc.get_comms_disable_count()
 
         radio = rc.getRadioLEDState()
         radio_names = {
@@ -185,12 +185,12 @@ class HealthAndStatus(commands2.Subsystem):
         }
         self.rc_radio_state = radio_names.get(radio, "Unknown")
 
-        can = rc.getCANStatus()
-        self.rc_can_utilization = can.percentBusUtilization
-        self.rc_can_bus_off = can.busOffCount
-        self.rc_can_tx_errors = can.transmitErrorCount
-        self.rc_can_rx_errors = can.receiveErrorCount
-        self.rc_can_tx_full = can.txFullCount
+        can = rc.get_can_status()
+        self.rc_can_utilization = can.percent_bus_utilization
+        self.rc_can_bus_off = can.bus_off_count
+        self.rc_can_tx_errors = can.transmit_error_count
+        self.rc_can_rx_errors = can.receive_error_count
+        self.rc_can_tx_full = can.tx_full_count
 
         self.rc_3v3_voltage = rc.getVoltage3V3()
         self.rc_3v3_current = rc.getCurrent3V3()
@@ -210,7 +210,7 @@ class HealthAndStatus(commands2.Subsystem):
     def _log_driver_station(self):
         ds = wpilib.DriverStation
 
-        ally = ds.getAlliance()
+        ally = ds.get_alliance()
         if ally == wpilib.DriverStation.Alliance.kBlue:
             alliance = "Blue"
         elif ally == wpilib.DriverStation.Alliance.kRed:
@@ -219,18 +219,18 @@ class HealthAndStatus(commands2.Subsystem):
             alliance = "None"
         self.ds_alliance = alliance
 
-        location = ds.getLocation()
+        location = ds.get_location()
         self.ds_station = f"{alliance}{location}" if location else alliance
 
-        self.ds_enabled = ds.isEnabled()
-        self.ds_autonomous = ds.isAutonomous()
-        self.ds_teleop = ds.isTeleop()
+        self.ds_enabled = ds.is_enabled()
+        self.ds_autonomous = ds.is_autonomous()
+        self.ds_teleop = ds.is_teleop()
         self.ds_test = ds.isTest()
-        self.ds_fms_attached = ds.isFMSAttached()
-        self.ds_ds_attached = ds.isDSAttached()
-        self.ds_match_time = ds.getMatchTime()
-        self.ds_match_number = ds.getMatchNumber()
-        self.ds_event_name = ds.getEventName()
+        self.ds_fms_attached = ds.is_fms_attached()
+        self.ds_ds_attached = ds.is_ds_attached()
+        self.ds_match_time = ds.get_match_time()
+        self.ds_match_number = ds.get_match_number()
+        self.ds_event_name = ds.get_event_name()
 
     def _log_system_metrics(self):
         self._log_cpu()

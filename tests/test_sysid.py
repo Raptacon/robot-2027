@@ -28,14 +28,14 @@ from utils.sysid.settings import SysIdSettings
 def scheduler():
     """A command scheduler with the robot enabled, and simulated time we step by hand."""
     pauseTiming()
-    DriverStationSim.setEnabled(True)
-    DriverStationSim.notifyNewData()
-    commands2.CommandScheduler.resetInstance()
-    yield commands2.CommandScheduler.getInstance()
-    commands2.CommandScheduler.getInstance().cancelAll()
-    commands2.CommandScheduler.resetInstance()
-    DriverStationSim.resetData()
-    DriverStationSim.notifyNewData()
+    DriverStationSim.set_enabled(True)
+    DriverStationSim.notify_new_data()
+    commands2.CommandScheduler.reset_instance()
+    yield commands2.CommandScheduler.get_instance()
+    commands2.CommandScheduler.get_instance().cancel_all()
+    commands2.CommandScheduler.reset_instance()
+    DriverStationSim.reset_data()
+    DriverStationSim.notify_new_data()
     resumeTiming()
 
 
@@ -145,11 +145,11 @@ class TestRoutines:
             stepTiming(0.02)
             scheduler.run()
         assert fake.volts != 0.0
-        DriverStationSim.setEnabled(False)
-        DriverStationSim.notifyNewData()
+        DriverStationSim.set_enabled(False)
+        DriverStationSim.notify_new_data()
         stepTiming(0.02)
         scheduler.run()
-        assert not scheduler.isScheduled(command)
+        assert not scheduler.is_scheduled(command)
         assert fake.volts == 0.0
 
     def test_writes_no_log_files_in_simulation(self):
@@ -194,7 +194,7 @@ class TestGravityAndLimits:
 
 def set_on_dashboard(name, field, value):
     """Change a SysId setting the way the dashboard does."""
-    topic = ntcore.NetworkTableInstance.getDefault().getDoubleTopic(f"/Characterization/{name}/settings/{field}")
+    topic = ntcore.NetworkTableInstance.get_default().get_double_topic(f"/Characterization/{name}/settings/{field}")
     publisher = topic.publish()
     publisher.set(value)
     return publisher
@@ -234,7 +234,7 @@ class TestDashboardSettings:
         tests = SysIdTests(FakeMotor().mechanism(SysIdSettings(step_volts=4.0)))
         tests.tunable.publish()
         wpilib.SmartDashboard.updateValues()
-        topic = ntcore.NetworkTableInstance.getDefault().getStringTopic("/SmartDashboard/SysId fake preset/selected")
+        topic = ntcore.NetworkTableInstance.get_default().get_string_topic("/SmartDashboard/SysId fake preset/selected")
         publisher = topic.publish()
         publisher.set("Gentle")
         wpilib.SmartDashboard.updateValues()

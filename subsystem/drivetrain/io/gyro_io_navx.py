@@ -46,7 +46,7 @@ class GyroIONavX(GyroIO):
         self._sign = 1.0 if config.gyro_inverted else -1.0
 
     def update_inputs(self, inputs: GyroInputs) -> None:
-        inputs.connected = self.ahrs.isConnected()
+        inputs.connected = self.ahrs.is_connected()
         # getAngle() keeps counting past 360 degrees, so the yaw never jumps.
-        inputs.yaw_rad = self._sign * math.radians(self.ahrs.getAngle())
-        inputs.yaw_rate_rad_per_s = self._sign * math.radians(self.ahrs.getRate())
+        inputs.yaw_rad = self._sign * math.radians(self.ahrs.get_angle())
+        inputs.yaw_rate_rad_per_s = self._sign * math.radians(self.ahrs.get_rate())

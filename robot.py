@@ -73,7 +73,7 @@ class MyRobot(commands2.TimedCommandRobot):
             The :class:`Drivetrain`.
         """
         drivetrain = build_drivetrain(self.robot_config, loop_period_s=MyRobot.kDefaultPeriod / 1000)
-        if self.isReal():
+        if self.is_real():
             self.startRevLogging()
         return drivetrain
 
@@ -84,14 +84,14 @@ class MyRobot(commands2.TimedCommandRobot):
         /home/lvuser/logs.  REV also auto-detects USB.
         Logging is disabled in simulation to avoid junk files.
         """
-        if self.isSimulation():
+        if self.is_simulation():
             return
 
         # WPILib data log (.wpilog), auto-uses USB if present
         wpilib.DataLogManager.start()
-        wpilib.DataLogManager.logNetworkTables(True)
-        wpilib.DataLogManager.logConsoleOutput(True)
-        wpilib.DriverStation.startDataLog(wpilib.DataLogManager.getLog())
+        wpilib.DataLogManager.log_network_tables(True)
+        wpilib.DataLogManager.log_console_output(True)
+        wpilib.DriverStation.start_data_log(wpilib.DataLogManager.get_log())
 
         # REV status logging (.revlog files)
         from rev import StatusLogger
@@ -114,30 +114,30 @@ class MyRobot(commands2.TimedCommandRobot):
         for corner in self.robot_config.corners:
             aliases[corner.drive_can_id] = f"{corner.name} drive"
             aliases[corner.steer_can_id] = f"{corner.name} steer"
-        URCL.start(aliases, wpilib.DataLogManager.getLog())
+        URCL.start(aliases, wpilib.DataLogManager.get_log())
 
-    def robotPeriodic(self) -> None:
+    def robot_periodic(self) -> None:
         self.__frameTimingPeriodic()
 
-    def disabledInit(self) -> None:
+    def disabled_init(self) -> None:
         """This function is called once each time the robot enters Disabled mode."""
         self.__timing.reset_all()
 
-    def disabledPeriodic(self) -> None:
+    def disabled_periodic(self) -> None:
         """This function is called periodically when disabled"""
         self.__timing.start("userCode")
 
-    def autonomousInit(self) -> None:
+    def autonomous_init(self) -> None:
         self.__timing.reset_all()
 
-    def autonomousPeriodic(self) -> None:
+    def autonomous_periodic(self) -> None:
         """This function is called periodically during autonomous"""
         self.__timing.start("userCode")
 
-    def teleopInit(self) -> None:
+    def teleop_init(self) -> None:
         self.__timing.reset_all()
 
-    def teleopPeriodic(self) -> None:
+    def teleop_periodic(self) -> None:
         """This function is called periodically during operator control"""
         self.__timing.start("userCode")
 
@@ -166,7 +166,7 @@ class MyRobot(commands2.TimedCommandRobot):
         self.__timing.add_channel("userCode")
         self.__timing.add_channel("scheduler")
 
-        scheduler = commands2.CommandScheduler.getInstance()
+        scheduler = commands2.CommandScheduler.get_instance()
         original_run = scheduler.run
         timing = self.__timing
 
@@ -198,11 +198,11 @@ class MyRobot(commands2.TimedCommandRobot):
         except Exception as e:
             self.__lastError = e
             name = inspect.currentframe().f_back.f_code.co_name
-            if self.isSimulation():
+            if self.is_simulation():
                 raise e
 
             self.__errorCaughtCount = self.__errorCaughtCount + 1
-            wpilib.SmartDashboard.putNumber("Code Crash Count", self.__errorCaughtCount)
+            wpilib.SmartDashboard.put_number("Code Crash Count", self.__errorCaughtCount)
 
             if not self.__errorLogged:
                 logging.exception(f"(CRASH CATCH) {name} error: ")

@@ -249,7 +249,7 @@ def sync_button_nt(btn: ManagedButton) -> None:
 
 def _is_connected(port: int) -> bool:
     """Check if a joystick is connected (avoids per-cycle warning spam)."""
-    return wpilib.DriverStation.isJoystickConnected(port)
+    return wpilib.DriverStation.is_joystick_connected(port)
 
 
 def make_button_condition(
@@ -280,7 +280,7 @@ def make_button_condition(
 
     elif category == "pov":
         target_angle = POV_ANGLE_MAP[input_name]
-        return lambda: ctrl.getPOV() == target_angle if _is_connected(port) else False
+        return lambda: ctrl.get_pov() == target_angle if _is_connected(port) else False
 
     elif category == "axis":
         # BOOLEAN_TRIGGER — axis > threshold = True
@@ -319,7 +319,7 @@ def make_axis_accessor(
 
     elif category == "pov":
         target_angle = POV_ANGLE_MAP[input_name]
-        return lambda: (1.0 if ctrl.getPOV() == target_angle else 0.0) if _is_connected(port) else 0.0
+        return lambda: (1.0 if ctrl.get_pov() == target_angle else 0.0) if _is_connected(port) else 0.0
 
     else:
         log.error("Cannot make axis accessor for '%s' (category: %s)", input_name, category)
@@ -372,14 +372,14 @@ def publish_bindings_nt(
         from ntcore.util import ntproperty  # noqa: F401
         import ntcore
 
-        inst = ntcore.NetworkTableInstance.getDefault()
-        table = inst.getTable(f"{nt_base}/bindings")
+        inst = ntcore.NetworkTableInstance.get_default()
+        table = inst.get_table(f"{nt_base}/bindings")
 
         for state in controllers.values():
             ctrl_name = state.config.name or f"port{state.port}"
             for input_name, actions in state.config.bindings.items():
                 for action_name in actions:
-                    table.getSubTable(ctrl_name).getSubTable(input_name).putString("action", action_name)
+                    table.get_sub_table(ctrl_name).get_sub_table(input_name).put_string("action", action_name)
     except ImportError:
         pass  # ntcore unavailable outside robot environment
 
@@ -394,8 +394,8 @@ def publish_config_metadata(
     try:
         import ntcore
 
-        inst = ntcore.NetworkTableInstance.getDefault()
-        table = inst.getTable(f"{nt_base}/config")
+        inst = ntcore.NetworkTableInstance.get_default()
+        table = inst.get_table(f"{nt_base}/config")
 
         paths: list[str] = []
         hashes: list[str] = []
@@ -406,7 +406,7 @@ def publish_config_metadata(
             except OSError:
                 hashes.append("error")
 
-        table.putStringArray("files", paths)
-        table.putStringArray("sha256", hashes)
+        table.put_string_array("files", paths)
+        table.put_string_array("sha256", hashes)
     except ImportError:
         pass  # ntcore unavailable outside robot environment

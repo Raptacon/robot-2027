@@ -16,7 +16,7 @@ def run_until_done(scheduler, command, max_s=60.0):
     """Schedule ``command`` and run 20 ms loops until it finishes. Returns the seconds it took."""
     command.schedule()
     loops = 0
-    while scheduler.isScheduled(command) and loops < max_s / 0.02:
+    while scheduler.is_scheduled(command) and loops < max_s / 0.02:
         stepTiming(0.02)
         scheduler.run()
         loops += 1

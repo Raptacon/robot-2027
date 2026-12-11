@@ -16,10 +16,10 @@ import wpilib
 
 try:  # RobotPy 2026
     _RED = wpilib.DriverStation.Alliance.kRed
-    _get_alliance = wpilib.DriverStation.getAlliance
+    _get_alliance = wpilib.DriverStation.get_alliance
 except AttributeError:  # RobotPy 2027 moved it to MatchState
     _RED = wpilib.Alliance.RED  # pyright: ignore[reportAttributeAccessIssue]
-    _get_alliance = wpilib.MatchState.getAlliance  # pyright: ignore[reportAttributeAccessIssue]
+    _get_alliance = wpilib.MatchState.get_alliance  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def is_red_alliance() -> bool:

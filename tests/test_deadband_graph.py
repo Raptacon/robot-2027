@@ -140,7 +140,7 @@ def test_deadband_sweep_sim_joystick():
     js = wpilib.simulation.JoystickSim(0)
     js.setAxisCount(6)
     js.setButtonCount(10)
-    js.notifyNewData()
+    js.notify_new_data()
 
     # Build config with all 4 actions
     actions = {}
@@ -181,14 +181,14 @@ def test_deadband_sweep_sim_joystick():
     # Sweep each axis and collect outputs
     all_outputs = {}
     for action_name, _, axis_idx, deadband, invert, color in test_cases:
-        analog = factory.getAnalog(action_name)
+        analog = factory.get_analog(action_name)
         outputs = []
         for v in steps:
             # For inverted Y axes, send the negated value so the
             # "forward" direction in our sweep matches positive output
             sim_val = -v if invert else v
-            js.setRawAxis(axis_idx, sim_val)
-            js.notifyNewData()
+            js.set_raw_axis(axis_idx, sim_val)
+            js.notify_new_data()
             outputs.append(analog.get())
         all_outputs[action_name] = outputs
 

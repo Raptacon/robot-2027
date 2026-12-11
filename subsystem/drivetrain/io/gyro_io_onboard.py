@@ -78,5 +78,5 @@ class GyroIOOnboard(GyroIO):
     def update_inputs(self, inputs: GyroInputs) -> None:
         # The IMU is part of SystemCore itself, so it is always there.
         inputs.connected = True
-        inputs.yaw_rad = self._sign * self._unwrap.update(self.imu.getYaw())
-        inputs.yaw_rate_rad_per_s = self._sign * self.imu.getGyroRateZ()
+        inputs.yaw_rad = self._sign * self._unwrap.update(self.imu.get_yaw())
+        inputs.yaw_rate_rad_per_s = self._sign * self.imu.get_gyro_rate_z()

@@ -108,22 +108,22 @@ class Drivetrain(commands2.Subsystem):
         self._estimator = SwerveDrive4PoseEstimator(self._kinematics, start, positions, Pose2d())
         self._odometry = SwerveDrive4Odometry(self._kinematics, start, positions, Pose2d())
 
-        nt = ntcore.NetworkTableInstance.getDefault()
+        nt = ntcore.NetworkTableInstance.get_default()
         self._gyro_log = InputsPublisher("/Drive/Gyro", GyroInputs)
-        self._pose_pub = nt.getStructTopic("/Drive/Pose", Pose2d).publish()
-        self._odometry_pose_pub = nt.getStructTopic("/Drive/OdometryPose", Pose2d).publish()
-        self._measured_states_pub = nt.getStructArrayTopic("/Drive/MeasuredStates", SwerveModuleVelocity).publish()
-        self._setpoint_states_pub = nt.getStructArrayTopic("/Drive/SetpointStates", SwerveModuleVelocity).publish()
-        self._measured_speeds_pub = nt.getStructTopic("/Drive/MeasuredSpeeds", ChassisVelocities).publish()
-        self._commanded_speeds_pub = nt.getStructTopic("/Drive/CommandedSpeeds", ChassisVelocities).publish()
-        self._healthy_pub = nt.getBooleanTopic("/Drive/Health/allModulesHealthy").publish()
+        self._pose_pub = nt.get_struct_topic("/Drive/Pose", Pose2d).publish()
+        self._odometry_pose_pub = nt.get_struct_topic("/Drive/OdometryPose", Pose2d).publish()
+        self._measured_states_pub = nt.get_struct_array_topic("/Drive/MeasuredStates", SwerveModuleVelocity).publish()
+        self._setpoint_states_pub = nt.get_struct_array_topic("/Drive/SetpointStates", SwerveModuleVelocity).publish()
+        self._measured_speeds_pub = nt.get_struct_topic("/Drive/MeasuredSpeeds", ChassisVelocities).publish()
+        self._commanded_speeds_pub = nt.get_struct_topic("/Drive/CommandedSpeeds", ChassisVelocities).publish()
+        self._healthy_pub = nt.get_boolean_topic("/Drive/Health/allModulesHealthy").publish()
         self._gyro_alert = warning_alert("Gyro not responding: heading is coming from the wheels only")
 
     # -- Each loop ----------------------------------------------------------
 
     def periodic(self) -> None:
         """Read every sensor, update odometry, and log. Runs automatically each loop."""
-        disabled = wpilib.RobotState.isDisabled()
+        disabled = wpilib.RobotState.is_disabled()
         for module in self.modules:
             module.periodic(disabled)
         self.gyro.update_inputs(self.gyro_inputs)
@@ -222,20 +222,20 @@ class Drivetrain(commands2.Subsystem):
         self._gyro_offset_rad = self._heading_rad - self.gyro_inputs.yaw_rad
         rotation = Rotation2d(self._heading_rad)
         positions = self._module_positions()
-        self._estimator.resetPosition(rotation, positions, pose)
-        self._odometry.resetPosition(rotation, positions, pose)
+        self._estimator.reset_position(rotation, positions, pose)
+        self._odometry.reset_position(rotation, positions, pose)
 
     # -- Readings -----------------------------------------------------------
 
     @property
     def pose(self) -> Pose2d:
         """Where the robot is on the field (pose estimator: odometry plus vision from M7)."""
-        return self._estimator.getEstimatedPosition()
+        return self._estimator.get_estimated_position()
 
     @property
     def odometry_pose(self) -> Pose2d:
         """Where wheels and gyro alone say the robot is, for comparing with :attr:`pose`."""
-        return self._odometry.getPose()
+        return self._odometry.get_pose()
 
     @property
     def heading_rad(self) -> float:

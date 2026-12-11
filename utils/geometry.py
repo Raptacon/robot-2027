@@ -56,7 +56,7 @@ def transform_from_inches(
     c = INCHES_TO_METERS
     return Transform3d(
         Translation3d(x_in * c, y_in * c, z_in * c),
-        Rotation3d.fromDegrees(roll_deg, -pitch_up_deg, yaw_deg),
+        Rotation3d.from_degrees(roll_deg, -pitch_up_deg, yaw_deg),
     )
 
 
@@ -72,7 +72,7 @@ def chain_transforms(*transforms: Transform3d) -> Transform3d:
     """
     result = Pose3d()
     for tf in transforms:
-        result = result.transformBy(tf)
+        result = result.transform_by(tf)
     return Transform3d(Pose3d(), result)
 
 

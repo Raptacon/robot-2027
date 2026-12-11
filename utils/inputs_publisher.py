@@ -22,7 +22,7 @@ Example:
     >>> inst = ntcore.NetworkTableInstance.create()
     >>> publisher = InputsPublisher("/Arm", ArmInputs, inst=inst)
     >>> publisher.publish(ArmInputs(angle_rad=1.5, at_limit=True))
-    >>> inst.getDoubleTopic("/Arm/angle_rad").subscribe(0.0).get()
+    >>> inst.get_double_topic("/Arm/angle_rad").subscribe(0.0).get()
     1.5
     >>> ntcore.NetworkTableInstance.destroy(inst)
 """
@@ -51,18 +51,18 @@ class InputsPublisher:
 
     def __init__(self, prefix: str, inputs_type: type, inst: ntcore.NetworkTableInstance | None = None) -> None:
         if inst is None:
-            inst = ntcore.NetworkTableInstance.getDefault()
+            inst = ntcore.NetworkTableInstance.get_default()
         hints = typing.get_type_hints(inputs_type)
         self._publishers: list[tuple[str, typing.Any]] = []
         for field in dataclasses.fields(inputs_type):
             topic_name = f"{prefix}/{field.name}"
             kind = hints[field.name]
             if kind is bool:
-                pub = inst.getBooleanTopic(topic_name).publish()
+                pub = inst.get_boolean_topic(topic_name).publish()
             elif kind is int:
-                pub = inst.getIntegerTopic(topic_name).publish()
+                pub = inst.get_integer_topic(topic_name).publish()
             elif kind is float:
-                pub = inst.getDoubleTopic(topic_name).publish()
+                pub = inst.get_double_topic(topic_name).publish()
             else:
                 raise TypeError(f"{inputs_type.__name__}.{field.name}: can't publish type {kind!r}")
             self._publishers.append((field.name, pub))

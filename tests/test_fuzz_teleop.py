@@ -123,26 +123,26 @@ def apply_inputs(sim: XboxControllerSim, inputs: ControllerInputs):
     real controller, but done in code. The sim object talks to the same
     WPILib layer that the real XboxController reads from.
     """
-    sim.setLeftX(inputs.left_x)
-    sim.setLeftY(inputs.left_y)
-    sim.setRightX(inputs.right_x)
-    sim.setRightY(inputs.right_y)
-    sim.setLeftTriggerAxis(inputs.left_trigger)
-    sim.setRightTriggerAxis(inputs.right_trigger)
+    sim.set_left_x(inputs.left_x)
+    sim.set_left_y(inputs.left_y)
+    sim.set_right_x(inputs.right_x)
+    sim.set_right_y(inputs.right_y)
+    sim.set_left_trigger_axis(inputs.left_trigger)
+    sim.set_right_trigger_axis(inputs.right_trigger)
 
-    sim.setAButton(inputs.a)
-    sim.setBButton(inputs.b)
-    sim.setXButton(inputs.x)
-    sim.setYButton(inputs.y)
-    sim.setLeftBumperButton(inputs.left_bumper)
-    sim.setRightBumperButton(inputs.right_bumper)
-    sim.setBackButton(inputs.back)
-    sim.setStartButton(inputs.start)
-    sim.setLeftStickButton(inputs.left_stick)
-    sim.setRightStickButton(inputs.right_stick)
+    sim.set_a_button(inputs.a)
+    sim.set_b_button(inputs.b)
+    sim.set_x_button(inputs.x)
+    sim.set_y_button(inputs.y)
+    sim.set_left_bumper_button(inputs.left_bumper)
+    sim.set_right_bumper_button(inputs.right_bumper)
+    sim.set_back_button(inputs.back)
+    sim.set_start_button(inputs.start)
+    sim.set_left_stick_button(inputs.left_stick)
+    sim.set_right_stick_button(inputs.right_stick)
 
-    sim.setPOV(0, inputs.pov)
-    sim.notifyNewData()
+    sim.set_pov(0, inputs.pov)
+    sim.notify_new_data()
 
 
 # ---------------------------------------------------------------------------
@@ -320,9 +320,9 @@ def _run_fuzz(
         # control to inject different random inputs each cycle. control.step_timing
         # steps multiple ticks at once with no per-tick callback.
         DriverStationSim.setAutonomous(False)
-        DriverStationSim.setEnabled(True)
-        DriverStationSim.notifyNewData()
-        wpilib.simulation.stepTiming(_STEP_PERIOD)
+        DriverStationSim.set_enabled(True)
+        DriverStationSim.notify_new_data()
+        wpilib.simulation.step_timing(_STEP_PERIOD)
 
         # Phase 3: Teleop fuzz
         for cycle in range(cycles):
@@ -330,8 +330,8 @@ def _run_fuzz(
             for sim, inputs in zip(sims, inputs_list):
                 apply_inputs(sim, inputs)
 
-            DriverStationSim.notifyNewData()
-            wpilib.simulation.stepTiming(_STEP_PERIOD)
+            DriverStationSim.notify_new_data()
+            wpilib.simulation.step_timing(_STEP_PERIOD)
 
             assert control.robot_is_alive, f"Robot died during teleop fuzz cycle {cycle} (seed={seed})"
 

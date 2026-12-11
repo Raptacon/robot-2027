@@ -94,9 +94,9 @@ class TunableSettings:
         self.name = name
         self.default = default
         self.presets = standard_presets(default) | (presets or {})
-        table = ntcore.NetworkTableInstance.getDefault().getTable(f"/Characterization/{name}/settings")
+        table = ntcore.NetworkTableInstance.get_default().get_table(f"/Characterization/{name}/settings")
         self._entries = {
-            field.name: table.getDoubleTopic(field.name).getEntry(getattr(default, field.name))
+            field.name: table.get_double_topic(field.name).get_entry(getattr(default, field.name))
             for field in dataclasses.fields(SysIdSettings)
         }
         self._preset_chooser = wpilib.SendableChooser()
@@ -105,7 +105,7 @@ class TunableSettings:
                 self._preset_chooser.setDefaultOption(preset, preset)
             else:
                 self._preset_chooser.addOption(preset, preset)
-        self._preset_chooser.onChange(self.load_preset)
+        self._preset_chooser.on_change(self.load_preset)
         self.load_preset(CONFIG_DEFAULT)
 
     def load_preset(self, preset: str) -> None:

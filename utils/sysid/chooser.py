@@ -45,7 +45,7 @@ def is_test_enabled() -> bool:
     ``False`` there until the op mode move.
     """
     is_test: Callable[[], bool] | None = getattr(wpilib.RobotState, "isTest", None)
-    return is_test is not None and is_test() and wpilib.RobotState.isEnabled()
+    return is_test is not None and is_test() and wpilib.RobotState.is_enabled()
 
 
 class CharacterizationChooser:
@@ -69,8 +69,8 @@ class CharacterizationChooser:
         self.running: commands2.Command | None = None
         self._tunables: list[TunableSettings] = []
         self._selected_pub = (
-            ntcore.NetworkTableInstance.getDefault()
-            .getStringTopic(f"/SmartDashboard/{DASHBOARD_KEY}/selected")
+            ntcore.NetworkTableInstance.get_default()
+            .get_string_topic(f"/SmartDashboard/{DASHBOARD_KEY}/selected")
             .publish()
         )
 
@@ -104,7 +104,7 @@ class CharacterizationChooser:
     @property
     def selected_name(self) -> str:
         """The name of the option picked on the dashboard (or with the controller)."""
-        return self._chooser.getSelected() or self._default_name
+        return self._chooser.get_selected() or self._default_name
 
     def selected(self) -> commands2.Command:
         """The command for the picked option."""
@@ -153,12 +153,12 @@ class CharacterizationChooser:
         # Stop when the button is let go, and also if test mode ends while
         # it is still held.
         held = run.and_(in_test)
-        held.onTrue(commands2.InstantCommand(self.start))
-        held.onFalse(commands2.InstantCommand(self.stop).ignoringDisable(True))
+        held.on_true(commands2.InstantCommand(self.start))
+        held.on_false(commands2.InstantCommand(self.stop).ignoring_disable(True))
         if next_option is not None:
-            next_option.and_(in_test).onTrue(commands2.InstantCommand(lambda: self.step(1)))
+            next_option.and_(in_test).on_true(commands2.InstantCommand(lambda: self.step(1)))
         if previous_option is not None:
-            previous_option.and_(in_test).onTrue(commands2.InstantCommand(lambda: self.step(-1)))
+            previous_option.and_(in_test).on_true(commands2.InstantCommand(lambda: self.step(-1)))
 
     def publish(self) -> None:
         """Show the chooser on the dashboard as ``Characterization``, and each SysId preset chooser."""

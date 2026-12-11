@@ -49,4 +49,4 @@ class PhysicsEngine:
         pose = self.swerve.true_pose
         field = self.physics_controller.field
         if field is not None:
-            field.setRobotPose(Pose2d(pose.x_m, pose.y_m, Rotation2d(pose.heading_rad)))
+            field.set_robot_pose(Pose2d(pose.x_m, pose.y_m, Rotation2d(pose.heading_rad)))

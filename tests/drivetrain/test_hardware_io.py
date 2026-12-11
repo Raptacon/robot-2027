@@ -74,8 +74,8 @@ class TestSparkModule:
         io, drive_sim, steer_sim = spark_module
         io.set_drive_velocity(2.5, feedforward_volts=3.0)
         io.set_steer_angle(-0.7)
-        assert drive_sim.getSetpoint() == pytest.approx(2.5)
-        assert steer_sim.getSetpoint() == pytest.approx(-0.7)
+        assert drive_sim.get_setpoint() == pytest.approx(2.5)
+        assert steer_sim.get_setpoint() == pytest.approx(-0.7)
 
 
 class TestSparkSettings:
@@ -142,14 +142,14 @@ def navx_gyro():
 
 def read_navx(gyro, device, yaw_deg):
     """Set the NavX simulator's yaw and wait for the NavX library to report it."""
-    device.getBoolean("Connected").set(True)
-    device.getDouble("Yaw").set(yaw_deg)
+    device.get_boolean("Connected").set(True)
+    device.get_double("Yaw").set(yaw_deg)
     inputs = GyroInputs()
     for _ in range(50):
         stepTiming(0.02)  # the NavX library reads its simulator as time moves on
         time.sleep(0.01)
         gyro.update_inputs(inputs)
-        if inputs.connected and gyro.ahrs.getYaw() == pytest.approx(yaw_deg, abs=0.01):
+        if inputs.connected and gyro.ahrs.get_yaw() == pytest.approx(yaw_deg, abs=0.01):
             break
     return inputs
 

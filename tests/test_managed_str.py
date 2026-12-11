@@ -253,7 +253,7 @@ class TestFactoryPrintAllControls:
         # Buttons
         for qn, action in factory.config.actions.items():
             if action.input_type in (InputType.BUTTON, InputType.BOOLEAN_TRIGGER):
-                btn = factory.getButton(qn, required=False)
+                btn = factory.get_button(qn, required=False)
                 s = str(btn)
                 printed.append(s)
                 assert qn in s
@@ -264,7 +264,7 @@ class TestFactoryPrintAllControls:
         # Analogs (including virtual)
         for qn, action in factory.config.actions.items():
             if action.input_type in (InputType.ANALOG, InputType.VIRTUAL_ANALOG):
-                analog = factory.getAnalog(qn, required=False)
+                analog = factory.get_analog(qn, required=False)
                 s = str(analog)
                 printed.append(s)
                 assert qn in s

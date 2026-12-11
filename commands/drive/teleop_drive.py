@@ -32,7 +32,7 @@ Example:
             rotate=lambda: 0.0,
             is_red=lambda: False,
         )
-        drivetrain.setDefaultCommand(teleop)  # the robot now drives away from the blue wall
+        drivetrain.set_default_command(teleop)  # the robot now drives away from the blue wall
 """
 
 import math
@@ -132,7 +132,7 @@ class TeleopDrive(commands2.Command):
             max_omega_rad_per_s=config.max_angular_speed_rad_per_s * self.settings.heading_max_spin_fraction,
         )
         self._slew = VectorSlewLimiter(self.settings.max_accel_mps2, drivetrain.loop_period_s)
-        self.addRequirements(drivetrain)
+        self.add_requirements(drivetrain)
 
     # -- Driver actions (bound to buttons in commands.drive.bindings) ----------
 

@@ -80,12 +80,12 @@ def shared_gyro(config: RobotConfig = CONFIG) -> GyroIO | None:
 
 def _power_on(spark: rev.SparkMax) -> None:
     """Zero a reused SPARK MAX's simulator, as if the robot had just been switched on."""
-    spark.stopMotor()
+    spark.stop_motor()
     spark_sim = rev.SparkMaxSim(spark, DCMotor.NEO(1))
-    spark_sim.setAppliedOutput(0.0)
-    spark_sim.setVelocity(0.0)
-    spark_sim.setPosition(0.0)
-    spark_sim.getRelativeEncoderSim().setPosition(0.0)
+    spark_sim.set_applied_output(0.0)
+    spark_sim.set_velocity(0.0)
+    spark_sim.set_position(0.0)
+    spark_sim.get_relative_encoder_sim().set_position(0.0)
 
 
 def angle_error(a: float, b: float) -> float:
@@ -137,8 +137,8 @@ class SimDrive:
 
     def set_enabled(self, enabled: bool) -> None:
         """Enable or disable the simulated robot."""
-        DriverStationSim.setEnabled(enabled)
-        DriverStationSim.notifyNewData()
+        DriverStationSim.set_enabled(enabled)
+        DriverStationSim.notify_new_data()
 
     def loop(self, wait_for_encoders: bool | None = None) -> None:
         """Run one 20 ms loop: physics, then the robot code.
@@ -154,7 +154,7 @@ class SimDrive:
             # reads its simulator when simulated time moves on.
             stepTiming(LOOP_S)
         if wait_for_encoders is None:
-            wait_for_encoders = wpilib.RobotState.isDisabled()
+            wait_for_encoders = wpilib.RobotState.is_disabled()
         # A slow CI machine can take a while; failing here beats running the
         # robot code on last loop's readings and failing somewhere confusing.
         assert self.physics.wait_for_sensors(encoders=wait_for_encoders, timeout_s=SENSOR_TIMEOUT_S), (
@@ -173,8 +173,8 @@ class SimDrive:
         """Stop the motors and let go of the drivetrain, ready for the next :class:`SimDrive`."""
         if "drivetrain" not in self.__dict__:
             return  # already closed
-        commands2.CommandScheduler.getInstance().cancelAll()
-        commands2.CommandScheduler.resetInstance()  # it holds the drivetrain subsystem
+        commands2.CommandScheduler.get_instance().cancel_all()
+        commands2.CommandScheduler.reset_instance()  # it holds the drivetrain subsystem
         for module in self.drivetrain.modules:
             module.stop()
         self.__dict__.clear()

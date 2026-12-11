@@ -20,16 +20,16 @@ import wpilib
 # cause missed events.
 
 BUTTON_ACCESSORS: dict[str, Callable[[wpilib.XboxController], bool]] = {
-    "a_button": lambda c: c.getAButton(),
-    "b_button": lambda c: c.getBButton(),
-    "x_button": lambda c: c.getXButton(),
-    "y_button": lambda c: c.getYButton(),
+    "a_button": lambda c: c.get_a_button(),
+    "b_button": lambda c: c.get_b_button(),
+    "x_button": lambda c: c.get_x_button(),
+    "y_button": lambda c: c.get_y_button(),
     "left_bumper": lambda c: c.getLeftBumper(),
     "right_bumper": lambda c: c.getRightBumper(),
-    "back_button": lambda c: c.getBackButton(),
-    "start_button": lambda c: c.getStartButton(),
-    "left_stick_button": lambda c: c.getLeftStickButton(),
-    "right_stick_button": lambda c: c.getRightStickButton(),
+    "back_button": lambda c: c.get_back_button(),
+    "start_button": lambda c: c.get_start_button(),
+    "left_stick_button": lambda c: c.get_left_stick_button(),
+    "right_stick_button": lambda c: c.get_right_stick_button(),
 }
 
 
@@ -37,12 +37,12 @@ BUTTON_ACCESSORS: dict[str, Callable[[wpilib.XboxController], bool]] = {
 # Each maps input_name -> callable(controller) -> float
 
 AXIS_ACCESSORS: dict[str, Callable[[wpilib.XboxController], float]] = {
-    "left_stick_x": lambda c: c.getLeftX(),
-    "left_stick_y": lambda c: c.getLeftY(),
-    "right_stick_x": lambda c: c.getRightX(),
-    "right_stick_y": lambda c: c.getRightY(),
-    "left_trigger": lambda c: c.getLeftTriggerAxis(),
-    "right_trigger": lambda c: c.getRightTriggerAxis(),
+    "left_stick_x": lambda c: c.get_left_x(),
+    "left_stick_y": lambda c: c.get_left_y(),
+    "right_stick_x": lambda c: c.get_right_x(),
+    "right_stick_y": lambda c: c.get_right_y(),
+    "left_trigger": lambda c: c.get_left_trigger_axis(),
+    "right_trigger": lambda c: c.get_right_trigger_axis(),
 }
 
 
@@ -65,9 +65,9 @@ POV_ANGLE_MAP: dict[str, int] = {
 # Each maps output_name -> callable(controller, value) -> None
 
 OUTPUT_ACCESSORS: dict[str, Callable[[wpilib.XboxController, float], None]] = {
-    "rumble_left": lambda c, v: c.setRumble(wpilib.XboxController.RumbleType.kLeftRumble, v),
-    "rumble_right": lambda c, v: c.setRumble(wpilib.XboxController.RumbleType.kRightRumble, v),
-    "rumble_both": lambda c, v: c.setRumble(wpilib.XboxController.RumbleType.kBothRumble, v),
+    "rumble_left": lambda c, v: c.set_rumble(wpilib.XboxController.RumbleType.kLeftRumble, v),
+    "rumble_right": lambda c, v: c.set_rumble(wpilib.XboxController.RumbleType.kRightRumble, v),
+    "rumble_both": lambda c, v: c.set_rumble(wpilib.XboxController.RumbleType.kBothRumble, v),
 }
 
 

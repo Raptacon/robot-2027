@@ -52,7 +52,7 @@ _initialized: bool = False
 
 def _on_log_level_changed(event: ntcore.Event) -> None:
     """NT listener callback — updates root logger level."""
-    value = event.data.value.getString()
+    value = event.data.value.get_string()
     level = _LOG_LEVEL_MAP.get(value.strip().lower())
     if level is not None:
         logging.getLogger().setLevel(level)
@@ -84,15 +84,15 @@ def setup_logging(default_level: int = logging.INFO) -> None:
     root.setLevel(default_level)
 
     # NT-controlled log level (persistent, callback-driven)
-    inst = ntcore.NetworkTableInstance.getDefault()
-    topic = inst.getStringTopic("/robot/logLevel")
+    inst = ntcore.NetworkTableInstance.get_default()
+    topic = inst.get_string_topic("/robot/logLevel")
 
     publisher = topic.publish(ntcore.PubSubOptions(keepDuplicates=False))
-    publisher.setDefault("INFO")
-    inst.getTable("/robot").getEntry("logLevel").setPersistent()
+    publisher.set_default("INFO")
+    inst.get_table("/robot").get_entry("logLevel").set_persistent()
 
     subscriber = topic.subscribe("INFO")
-    inst.addListener(
+    inst.add_listener(
         subscriber,
         ntcore.EventFlags.kValueRemote | ntcore.EventFlags.kImmediate,
         _on_log_level_changed,

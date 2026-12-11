@@ -138,8 +138,8 @@ class _ModulePhysics:
 
     def substep(self, vbus: float, dt_s: float) -> None:
         """Run both motors for one short step at battery voltage ``vbus``."""
-        self.drive.step(self.drive_sim.getAppliedOutput() * vbus, dt_s)
-        self.steer.step(self.steer_sim.getAppliedOutput() * vbus, dt_s)
+        self.drive.step(self.drive_sim.get_applied_output() * vbus, dt_s)
+        self.steer.step(self.steer_sim.get_applied_output() * vbus, dt_s)
         # The SPARK MAX simulator wants the speed in its own (converted) units.
         _keep_encoder_resets(self.drive_sim)
         _keep_encoder_resets(self.steer_sim)
@@ -147,8 +147,8 @@ class _ModulePhysics:
         self.steer_sim.iterate(self.steer.velocity * self.steer_rad_per_rot, vbus, dt_s)
         # The REV simulator's own current estimate doesn't know our motor
         # model (it can come back NaN), so report the plant's current instead.
-        self.drive_sim.setMotorCurrent(self.drive.current_amps)
-        self.steer_sim.setMotorCurrent(self.steer.current_amps)
+        self.drive_sim.set_motor_current(self.drive.current_amps)
+        self.steer_sim.set_motor_current(self.steer.current_amps)
 
     def write_encoder(self) -> None:
         """Tell the CANcoder where the wheel really points (before the config offset)."""
@@ -314,9 +314,9 @@ class _GyroWriter:
             from wpilib.simulation import SimDeviceSim
 
             device = SimDeviceSim(NAVX_SIM_DEVICE)
-            self._connected = device.getBoolean("Connected")
-            self._yaw = device.getDouble("Yaw")
-            self._rate = device.getDouble("Rate")
+            self._connected = device.get_boolean("Connected")
+            self._yaw = device.get_double("Yaw")
+            self._rate = device.get_double("Rate")
             self._ahrs = gyro.ahrs
             self._imu = None
         else:
@@ -326,8 +326,8 @@ class _GyroWriter:
 
     def write(self, heading_rad: float, rate_rad_per_s: float, connected: bool) -> None:
         if self._imu is not None:
-            self._imu.setYaw(math.remainder(self._sign * heading_rad, math.tau))
-            self._imu.setGyroRateZ(self._sign * rate_rad_per_s)
+            self._imu.set_yaw(math.remainder(self._sign * heading_rad, math.tau))
+            self._imu.set_gyro_rate_z(self._sign * rate_rad_per_s)
             return
         self._connected.set(connected)
         if connected:
@@ -340,20 +340,20 @@ class _GyroWriter:
         """``True`` once the gyro reports the last heading written to it."""
         if self._imu is not None:
             return True  # SystemCore's IMU simulator answers straight away
-        return abs(math.remainder(self._ahrs.getYaw() - self._written_deg, 360.0)) < 0.01
+        return abs(math.remainder(self._ahrs.get_yaw() - self._written_deg, 360.0)) < 0.01
 
 
 def _keep_encoder_resets(spark_sim: rev.SparkMaxSim) -> None:
     """Carry an encoder reset from the robot code into the SPARK MAX simulator.
 
-    When the robot code calls ``encoder.setPosition()`` (seeding the steer
+    When the robot code calls ``encoder.set_position()`` (seeding the steer
     angle, say), REV's simulator changes the encoder reading but keeps
     counting from its own old position on the next ``iterate()``, which
     would undo the reset. Copy the new reading into the simulator first.
     """
-    encoder_position = spark_sim.getRelativeEncoderSim().getPosition()
-    if encoder_position != spark_sim.getPosition():
-        spark_sim.setPosition(encoder_position)
+    encoder_position = spark_sim.get_relative_encoder_sim().get_position()
+    if encoder_position != spark_sim.get_position():
+        spark_sim.set_position(encoder_position)
 
 
 def _plant(

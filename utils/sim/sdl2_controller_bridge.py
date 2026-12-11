@@ -62,7 +62,7 @@ def start_controller_bridge() -> None:
     try:
         import sdl2
     except ImportError:
-        wpilib.reportWarning(
+        wpilib.report_warning(
             "pysdl2 not installed — Xbox controller input in sim requires 'pip install pysdl2 pysdl2-dll' on macOS"
         )
         return
@@ -144,7 +144,7 @@ def start_controller_bridge() -> None:
             gc_name = sdl2.SDL_GameControllerName(gc)
             if gc_name and isinstance(gc_name, bytes):
                 gc_name = gc_name.decode()
-            wpilib.reportWarning(
+            wpilib.report_warning(
                 f"SDL2 bridge: '{gc_name}' → HAL joystick port {port}. "
                 f"Do NOT assign this controller in the sim GUI System Joystick panel."
             )
@@ -152,7 +152,7 @@ def start_controller_bridge() -> None:
             hal.simulation.setJoystickButtonCount(port, 10)
             hal.simulation.setJoystickPOVCount(port, 1)
             hal.simulation.setJoystickIsXbox(port, True)
-            hal.simulation.setJoystickName(port, gc_name or "SDL2 Controller")
+            hal.simulation.set_joystick_name(port, gc_name or "SDL2 Controller")
             controllers.append((gc, port))
 
         if not controllers:
@@ -169,7 +169,7 @@ def start_controller_bridge() -> None:
                 # Axes (SDL2: -32768..32767 → WPILib: -1.0..1.0)
                 for sdl_axis, wpi_axis in axis_map.items():
                     raw = sdl2.SDL_GameControllerGetAxis(gc, sdl_axis)
-                    hal.simulation.setJoystickAxis(port, wpi_axis, raw / 32767.0)
+                    hal.simulation.set_joystick_axis(port, wpi_axis, raw / 32767.0)
 
                 # Buttons → packed bitmask
                 buttons = 0
@@ -180,7 +180,7 @@ def start_controller_bridge() -> None:
 
                 # D-pad → POV angle
                 dpad = [bool(sdl2.SDL_GameControllerGetButton(gc, b)) for b in dpad_buttons]
-                hal.simulation.setJoystickPOV(port, 0, _dpad_to_pov(*dpad))
+                hal.simulation.set_joystick_pov(port, 0, _dpad_to_pov(*dpad))
 
             hal.simulation.notifyDriverStationNewData()
             time.sleep(0.01)

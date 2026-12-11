@@ -146,10 +146,10 @@ class TestLoader:
             loader.load_robot_config("not_a_robot")
 
     def test_name_from_nt(self):
-        topic = ntcore.NetworkTableInstance.getDefault().getStringTopic(loader.ROBOT_NAME_TOPIC)
+        topic = ntcore.NetworkTableInstance.get_default().get_string_topic(loader.ROBOT_NAME_TOPIC)
         assert loader.robot_name_from_nt() == loader.DEFAULT_ROBOT
         assert loader.load_robot_config().name == loader.DEFAULT_ROBOT
-        assert topic.isPersistent()
+        assert topic.is_persistent()
         pub = topic.publish()
         try:
             pub.set("other_bot")

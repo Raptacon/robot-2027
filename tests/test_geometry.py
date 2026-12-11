@@ -63,7 +63,7 @@ class TestTransformFromInches:
         # WPI pitch is the Y rotation; positive pitch_up → negative WPI pitch
         # Check that rotating a forward vector tilts it upward (+Z)
         forward = Translation3d(1, 0, 0)
-        rotated = forward.rotateBy(r)
+        rotated = forward.rotate_by(r)
         # With 15° up pitch, Z component should be positive
         assert rotated.Z() > 0, f"Expected positive Z, got {rotated.Z()}"
 
@@ -72,7 +72,7 @@ class TestTransformFromInches:
         tf = transform_from_inches(yaw_deg=90)
         r = tf.rotation()
         forward = Translation3d(1, 0, 0)
-        rotated = forward.rotateBy(r)
+        rotated = forward.rotate_by(r)
         # Should be pointing along +Y
         assert abs(rotated.X()) < 0.01
         assert rotated.Y() > 0.9
@@ -82,7 +82,7 @@ class TestTransformFromInches:
         tf = transform_from_inches(yaw_deg=180)
         r = tf.rotation()
         forward = Translation3d(1, 0, 0)
-        rotated = forward.rotateBy(r)
+        rotated = forward.rotate_by(r)
         assert rotated.X() < -0.9
         assert abs(rotated.Y()) < 0.01
 
@@ -124,7 +124,7 @@ class TestChainTransforms:
         chained = chain_transforms(a, b)
         r = chained.rotation()
         forward = Translation3d(1, 0, 0)
-        rotated = forward.rotateBy(r)
+        rotated = forward.rotate_by(r)
         # 180° yaw → pointing -X
         assert rotated.X() < -0.9
 

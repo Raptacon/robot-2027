@@ -1,6 +1,6 @@
 """ManagedButton — wraps a commands2 Trigger with action metadata.
 
-Provides the same binding API as Trigger (.onTrue, .whileTrue, etc.)
+Provides the same binding API as Trigger (.on_true, .while_true, etc.)
 but adds config-driven auto-binding via .bind() and supports future
 dynamic remapping through _rebind().
 
@@ -101,29 +101,29 @@ class ManagedButton(NtMappingMixin):
 
     # --- Drop-in Trigger binding methods ---
 
-    def onTrue(self, command: commands2.Command) -> "ManagedButton":
+    def on_true(self, command: commands2.Command) -> "ManagedButton":
         """Schedule command when condition becomes True."""
-        self._trigger.onTrue(command)
+        self._trigger.on_true(command)
         return self
 
-    def onFalse(self, command: commands2.Command) -> "ManagedButton":
+    def on_false(self, command: commands2.Command) -> "ManagedButton":
         """Schedule command when condition becomes False."""
-        self._trigger.onFalse(command)
+        self._trigger.on_false(command)
         return self
 
-    def whileTrue(self, command: commands2.Command) -> "ManagedButton":
+    def while_true(self, command: commands2.Command) -> "ManagedButton":
         """Schedule command while condition is True, cancel on False."""
-        self._trigger.whileTrue(command)
+        self._trigger.while_true(command)
         return self
 
-    def whileFalse(self, command: commands2.Command) -> "ManagedButton":
+    def while_false(self, command: commands2.Command) -> "ManagedButton":
         """Schedule command while condition is False, cancel on True."""
-        self._trigger.whileFalse(command)
+        self._trigger.while_false(command)
         return self
 
-    def toggleOnTrue(self, command: commands2.Command) -> "ManagedButton":
+    def toggle_on_true(self, command: commands2.Command) -> "ManagedButton":
         """Toggle command scheduling each time condition becomes True."""
-        self._trigger.toggleOnTrue(command)
+        self._trigger.toggle_on_true(command)
         return self
 
     _BINDING_MAP = {
