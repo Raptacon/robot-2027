@@ -5,6 +5,7 @@ import logging
 import typing
 
 import commands2
+import telemetry
 import wpilib
 
 from commands.drive.bindings import bind_driver_controls, bind_test_controls
@@ -202,7 +203,7 @@ class MyRobot(commands2.TimedCommandRobot):
                 raise e
 
             self.__errorCaughtCount = self.__errorCaughtCount + 1
-            wpilib.SmartDashboard.put_number("Code Crash Count", self.__errorCaughtCount)
+            telemetry.log("Code Crash Count", self.__errorCaughtCount)
 
             if not self.__errorLogged:
                 logging.exception(f"(CRASH CATCH) {name} error: ")

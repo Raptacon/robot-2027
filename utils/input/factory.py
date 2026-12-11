@@ -168,13 +168,6 @@ class InputFactory:
         for port, ctrl_config in self._config.controllers.items():
             self._controllers[port] = ControllerState(port, ctrl_config)
 
-        # Publish raw controllers to NT for dashboard inspection.
-        # Only publish if connected — avoids warning spam in sim
-        # when no joystick is plugged in (Sendable queries axes).
-        for port, state in self._controllers.items():
-            if wpilib.DriverStation.is_joystick_connected(port):
-                wpilib.SmartDashboard.putData(f"{_NT_BASE}/controllers/raw/{port}", state.controller)
-
         # Publish bindings info and config metadata to NT
         publish_bindings_nt(_NT_BASE, self._controllers)
         publish_config_metadata(_NT_BASE, self._config_files)
