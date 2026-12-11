@@ -1,5 +1,7 @@
 """The subsystem the robot owns: runs the health blocks at a slow, adjustable rate."""
 
+from collections.abc import Sequence
+
 import commands2
 import tunables
 import wpilib
@@ -18,16 +20,22 @@ class RobotHealth(commands2.Subsystem):
     ``/proc`` file reads, out of most loops: health values don't need to be
     faster than that.
 
+    Args:
+        update_rate_s: The starting value of ``Health/updateRateSec``.
+        can_buses: The CAN buses to log status for (see :class:`ControllerBlock`).
+
     Attributes:
         blocks: The blocks it runs, in order. Add or remove one to change
             what is logged.
     """
 
-    def __init__(self, update_rate_s: float = 0.5) -> None:
+    def __init__(
+        self, update_rate_s: float = 0.5, can_buses: Sequence[wpilib.CANPort] = (wpilib.CANPort.CAN_D0,)
+    ) -> None:
         super().__init__()
         self._rate = tunables.add_double("Health/updateRateSec", update_rate_s)
         self._last_update = 0.0
-        self.blocks: list = [PowerBlock(), ControllerBlock(), DriverStationBlock()]
+        self.blocks: list = [PowerBlock(), ControllerBlock(can_buses), DriverStationBlock()]
         # Linux metrics only exist on the robot
         if not wpilib.RobotBase.is_simulation():
             self.blocks.append(SystemBlock())

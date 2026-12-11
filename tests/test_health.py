@@ -8,6 +8,7 @@ robot or NetworkTables is needed.
 import pytest
 import telemetry
 import tunables
+import wpilib
 
 from subsystem.health import ControllerBlock, DriverStationBlock, PowerBlock, RobotHealth, SystemBlock
 
@@ -35,7 +36,7 @@ def test_power_block_logs_the_battery(backend):
 
 def test_controller_block_logs_can_status(backend):
     ControllerBlock().update()
-    assert logged(backend, "Health/Controller/can/utilization") is not None
+    assert logged(backend, "Health/Controller/can/CAN_D0/utilization") is not None
     assert logged(backend, "Health/Controller/rail3v3/voltageV") is not None
 
 
@@ -54,3 +55,21 @@ def test_robot_health_runs_every_block(backend):
     health.periodic()
     assert logged(backend, "Health/Power/batteryV") is not None
     assert logged(backend, "Health/DriverStation/enabled") is not None
+
+
+def test_controller_block_logs_every_can_bus_it_is_given(backend):
+    ControllerBlock([wpilib.CANPort.CAN_D0, wpilib.CANPort.CAN_D1]).update()
+    assert logged(backend, "Health/Controller/can/CAN_D0/utilization") is not None
+    assert logged(backend, "Health/Controller/can/CAN_D1/utilization") is not None
+
+
+def test_controller_block_logs_who_it_is(backend):
+    ControllerBlock().update()
+    assert logged(backend, "Health/Controller/teamNumber") is not None
+    assert logged(backend, "Health/Controller/systemTimeValid") is not None
+
+
+def test_power_block_logs_pdp_power_and_energy(backend):
+    PowerBlock().update()
+    assert logged(backend, "Health/Power/pdp/totalPowerW") is not None
+    assert logged(backend, "Health/Power/pdp/totalEnergyJ") is not None

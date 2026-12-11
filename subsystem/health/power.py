@@ -11,7 +11,8 @@ class PowerBlock:
 
     Logged to ``Health/Power``: ``batteryV``, ``inputV``, ``brownedOut`` and
     under ``pdp``: ``voltageV``, ``totalCurrentA``, ``temperatureC``,
-    ``hasStickyFaults`` and ``channelCurrentsA`` (one value per channel).
+    ``hasStickyFaults``, ``channelCurrentsA`` (one value per channel),
+    ``totalPowerW`` and ``totalEnergyJ``.
     """
 
     def __init__(self) -> None:
@@ -55,6 +56,8 @@ class PowerBlock:
                 ),
             )
             self._pdp_table.log("channelCurrentsA", currents, element_type=float)
+            self._pdp_table.log_unit("totalPowerW", pdp.get_total_power(), "W")
+            self._pdp_table.log_unit("totalEnergyJ", pdp.get_total_energy(), "J")
         except Exception as e:
             self._log.warning("PDP read failed, disabling PDP telemetry: %s", e)
             self._pdp = None
