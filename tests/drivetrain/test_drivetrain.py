@@ -27,7 +27,7 @@ from config.robots.swerve_test_bot import CONFIG
 from sim.swerve_physics import CornerSim
 from subsystem.drivetrain import drivetrain as drivetrain_module
 from subsystem.drivetrain.swerve_math import ChassisSpeeds
-from utils.wpimath_compat import Pose2d, Rotation2d
+from wpimath import Pose2d, Rotation2d
 
 
 def angle_error(a, b):
@@ -173,7 +173,6 @@ class TestHeading:
     [
         "subsystem.drivetrain.swerve_math",
         "sim.motor_plant",
-        "utils.wpimath_compat",
         "utils.alerts",
         "config.robot_config",
     ],

@@ -44,7 +44,6 @@ Example:
 """
 
 import commands2
-import wpilib
 from commands2.button import Trigger
 
 from commands.drive.calibrate_offsets import CalibrateOffsets

@@ -20,7 +20,7 @@ Example:
 from pyfrc.physics.core import PhysicsInterface
 
 from sim.swerve_physics import SwervePhysics
-from utils.wpimath_compat import Pose2d, Rotation2d
+from wpimath import Pose2d, Rotation2d
 
 
 class PhysicsEngine:

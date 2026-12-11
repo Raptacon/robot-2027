@@ -49,7 +49,7 @@ from subsystem.drivetrain.swerve_math import (
 )
 from utils.alerts import warning_alert
 from utils.inputs_publisher import InputsPublisher
-from utils.wpimath_compat import (
+from wpimath import (
     ChassisVelocities,
     Pose2d,
     Rotation2d,
@@ -59,7 +59,6 @@ from utils.wpimath_compat import (
     SwerveModulePosition,
     SwerveModuleVelocity,
     Translation2d,
-    make_module_velocity,
 )
 
 
@@ -264,10 +263,10 @@ class Drivetrain(commands2.Subsystem):
         self._pose_pub.set(self.pose)
         self._odometry_pose_pub.set(self.odometry_pose)
         self._measured_states_pub.set(
-            [make_module_velocity(m.measured.speed_mps, m.measured.angle_rad) for m in self.modules]
+            [SwerveModuleVelocity(m.measured.speed_mps, Rotation2d(m.measured.angle_rad)) for m in self.modules]
         )
         self._setpoint_states_pub.set(
-            [make_module_velocity(m.setpoint.speed_mps, m.setpoint.angle_rad) for m in self.modules]
+            [SwerveModuleVelocity(m.setpoint.speed_mps, Rotation2d(m.setpoint.angle_rad)) for m in self.modules]
         )
         measured = self.measured_speeds
         self._measured_speeds_pub.set(ChassisVelocities(measured.vx_mps, measured.vy_mps, measured.omega_rad_per_s))
