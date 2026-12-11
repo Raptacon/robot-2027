@@ -19,7 +19,7 @@ import time
 
 import pytest
 import rev
-from wpilib.simulation import stepTiming
+from wpilib.simulation import step_timing
 
 from commands.drive.module_check import HOLD_S, STEPS_DEG, ModuleCheck
 from config.robots.swerve_test_bot import CONFIG
@@ -30,7 +30,7 @@ from subsystem.drivetrain.io.module_io import ModuleInputs
 from subsystem.drivetrain.io.module_io_spark import ModuleIOSpark, drive_config, steer_config
 
 try:
-    from wpimath.system.plant import DCMotor
+    from wpimath import DCMotor
 except ImportError:  # RobotPy 2027
     from wpimath import DCMotor  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -41,7 +41,7 @@ TEST_CORNER = dataclasses.replace(CONFIG.corners[0], drive_can_id=15, steer_can_
 def spark_module():
     """One SPARK MAX module and its REV simulators, shared by the tests below."""
     io = ModuleIOSpark(CONFIG, TEST_CORNER)
-    return io, rev.SparkMaxSim(io.drive, DCMotor.NEO(1)), rev.SparkMaxSim(io.steer, DCMotor.NEO(1))
+    return io, rev.SparkMaxSim(io.drive, DCMotor.neo(1)), rev.SparkMaxSim(io.steer, DCMotor.neo(1))
 
 
 class TestSparkModule:
@@ -146,7 +146,7 @@ def read_navx(gyro, device, yaw_deg):
     device.get_double("Yaw").set(yaw_deg)
     inputs = GyroInputs()
     for _ in range(50):
-        stepTiming(0.02)  # the NavX library reads its simulator as time moves on
+        step_timing(0.02)  # the NavX library reads its simulator as time moves on
         time.sleep(0.01)
         gyro.update_inputs(inputs)
         if inputs.connected and gyro.ahrs.get_yaw() == pytest.approx(yaw_deg, abs=0.01):

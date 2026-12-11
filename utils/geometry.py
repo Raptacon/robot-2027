@@ -9,7 +9,7 @@ Provides:
 The actual robot-specific values live in constants/robot_geometry.py.
 """
 
-from wpimath.geometry import (
+from wpimath import (
     Pose3d,
     Rotation3d,
     Transform3d,

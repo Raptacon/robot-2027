@@ -22,11 +22,11 @@ Example:
 """
 
 try:  # RobotPy 2026 and earlier
-    from wpimath.estimator import SwerveDrive4PoseEstimator
-    from wpimath.geometry import Pose2d, Rotation2d, Translation2d
-    from wpimath.kinematics import ChassisSpeeds as ChassisVelocities
-    from wpimath.kinematics import SwerveDrive4Kinematics, SwerveDrive4Odometry, SwerveModulePosition
-    from wpimath.kinematics import SwerveModuleState as SwerveModuleVelocity
+    from wpimath import SwerveDrive4PoseEstimator
+    from wpimath import Pose2d, Rotation2d, Translation2d
+    from wpimath import ChassisSpeeds as ChassisVelocities
+    from wpimath import SwerveDrive4Kinematics, SwerveDrive4Odometry, SwerveModulePosition
+    from wpimath import SwerveModuleState as SwerveModuleVelocity
 
     WPILIB_2027 = False
 except ImportError:  # RobotPy 2027 and later

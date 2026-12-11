@@ -315,7 +315,7 @@ def _run_fuzz(
         if not skip_auto:
             control.step_timing(seconds=1.0, autonomous=True, enabled=True)
 
-        # Transition to teleop — we use raw stepTiming here (and in the fuzz
+        # Transition to teleop — we use raw step_timing here (and in the fuzz
         # loop below) instead of control.step_timing because we need per-tick
         # control to inject different random inputs each cycle. control.step_timing
         # steps multiple ticks at once with no per-tick callback.

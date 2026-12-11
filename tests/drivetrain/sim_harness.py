@@ -30,7 +30,7 @@ import commands2
 import pytest
 import rev
 import wpilib
-from wpilib.simulation import DriverStationSim, isTimingPaused, stepTiming
+from wpilib.simulation import DriverStationSim, is_timing_paused, step_timing
 
 pytest.importorskip("phoenix6")
 
@@ -81,7 +81,7 @@ def shared_gyro(config: RobotConfig = CONFIG) -> GyroIO | None:
 def _power_on(spark: rev.SparkMax) -> None:
     """Zero a reused SPARK MAX's simulator, as if the robot had just been switched on."""
     spark.stop_motor()
-    spark_sim = rev.SparkMaxSim(spark, DCMotor.NEO(1))
+    spark_sim = rev.SparkMaxSim(spark, DCMotor.neo(1))
     spark_sim.set_applied_output(0.0)
     spark_sim.set_velocity(0.0)
     spark_sim.set_position(0.0)
@@ -128,8 +128,8 @@ class SimDrive:
         )
         self.robot_loop: Callable[[], None] = self.drivetrain.periodic
         self.set_enabled(enabled)
-        if isTimingPaused():
-            stepTiming(LOOP_S)  # let the NavX library read the new heading
+        if is_timing_paused():
+            step_timing(LOOP_S)  # let the NavX library read the new heading
         assert self.physics.wait_for_sensors(encoders=True, timeout_s=SENSOR_TIMEOUT_S), (
             "simulated sensors never reported"
         )
@@ -149,10 +149,10 @@ class SimDrive:
                 code uses them.
         """
         self.physics.step(LOOP_S)
-        if isTimingPaused():
+        if is_timing_paused():
             # After the physics: with paused timing the NavX library only
             # reads its simulator when simulated time moves on.
-            stepTiming(LOOP_S)
+            step_timing(LOOP_S)
         if wait_for_encoders is None:
             wait_for_encoders = wpilib.RobotState.is_disabled()
         # A slow CI machine can take a while; failing here beats running the

@@ -41,9 +41,9 @@ def apply_deadband(value: float, deadband: float) -> float:
     Delegates to wpimath when available, falls back to pure-python.
     """
     try:
-        from wpimath import applyDeadband
+        from wpimath import apply_deadband
 
-        return applyDeadband(value, deadband)
+        return apply_deadband(value, deadband)
     except ImportError:
         if abs(value) < deadband:
             return 0.0

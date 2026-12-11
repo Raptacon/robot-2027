@@ -46,7 +46,7 @@ from utils.controller.model import (
 try:
     import wpilib
 
-    _get_time = wpilib.Timer.getFPGATimestamp
+    _get_time = wpilib.Timer.get_timestamp
 except ImportError:
     _get_time = None
 

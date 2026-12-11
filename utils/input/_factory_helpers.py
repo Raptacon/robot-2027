@@ -122,22 +122,22 @@ def make_analog_nt_class(nt_path: str, action: ActionDefinition) -> type:
     except ImportError:
         return ManagedAnalog
 
-    # NT properties use writeDefault=True so config values are always
+    # NT properties use write_default=True so config values are always
     # published on startup. persistent=False (the default) ensures
     # dashboard tweaks are temporary — they reset on reboot. This is
     # intentional: permanent changes should go through the config file
     # to avoid confusion or unexpected behavior from stale persisted
     # values. To make these persistent in the future, switch to
-    # writeDefault=False, persistent=True on a per-action basis.
+    # write_default=False, persistent=True on a per-action basis.
     attrs = {
-        "nt_deadband": ntproperty(f"{nt_path}/deadband", action.deadband, writeDefault=True),
-        "nt_inversion": ntproperty(f"{nt_path}/inversion", action.inversion, writeDefault=True),
-        "nt_scale": ntproperty(f"{nt_path}/scale", action.scale, writeDefault=True),
-        "nt_slew_rate": ntproperty(f"{nt_path}/slew_rate", action.slew_rate, writeDefault=True),
-        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, writeDefault=True),
-        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, writeDefault=True),
-        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, writeDefault=True),
-        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, writeDefault=True),
+        "nt_deadband": ntproperty(f"{nt_path}/deadband", action.deadband, write_default=True),
+        "nt_inversion": ntproperty(f"{nt_path}/inversion", action.inversion, write_default=True),
+        "nt_scale": ntproperty(f"{nt_path}/scale", action.scale, write_default=True),
+        "nt_slew_rate": ntproperty(f"{nt_path}/slew_rate", action.slew_rate, write_default=True),
+        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, write_default=True),
+        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, write_default=True),
+        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, write_default=True),
+        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, write_default=True),
     }
     return type("ManagedAnalog_" + action.qualified_name.replace(".", "_"), (ManagedAnalog,), attrs)
 
@@ -157,13 +157,13 @@ def make_button_nt_class(nt_path: str, action: ActionDefinition) -> type:
         return ManagedButton
 
     attrs = {
-        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, writeDefault=True),
-        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, writeDefault=True),
-        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, writeDefault=True),
-        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, writeDefault=True),
+        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, write_default=True),
+        "nt_trigger_mode": ntproperty(f"{nt_path}/trigger_mode", action.trigger_mode.value, write_default=True),
+        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, write_default=True),
+        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, write_default=True),
     }
     if action.input_type == InputType.BOOLEAN_TRIGGER:
-        attrs["nt_threshold"] = ntproperty(f"{nt_path}/threshold", action.threshold, writeDefault=True)
+        attrs["nt_threshold"] = ntproperty(f"{nt_path}/threshold", action.threshold, write_default=True)
     return type("ManagedButton_" + action.qualified_name.replace(".", "_"), (ManagedButton,), attrs)
 
 
@@ -180,9 +180,9 @@ def make_rumble_nt_class(nt_path: str, action: ActionDefinition) -> type:
         return ManagedRumble
 
     attrs = {
-        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, writeDefault=True),
-        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, writeDefault=True),
-        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, writeDefault=True),
+        "nt_is_bound": ntproperty(f"{nt_path}/isBound", True, write_default=True),
+        "nt_input_type": ntproperty(f"{nt_path}/input_type", action.input_type.value, write_default=True),
+        "nt_in_use": ntproperty(f"{nt_path}/in_use", False, write_default=True),
     }
     return type("ManagedRumble_" + action.qualified_name.replace(".", "_"), (ManagedRumble,), attrs)
 

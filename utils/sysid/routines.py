@@ -166,11 +166,11 @@ class SysIdTests:
 
     def _routine(self, settings: SysIdSettings) -> SysIdRoutine:
         config = SysIdRoutine.Config(
-            rampRate=settings.ramp_volts_per_s,
-            stepVoltage=settings.step_volts,
+            ramp_rate=settings.ramp_volts_per_s,
+            step_voltage=settings.step_volts,
             timeout=settings.timeout_s,
             # In simulation, keep the test state out of the wpilog too.
-            recordState=None if self.log_to_wpilog else (lambda state: None),
+            record_state=None if self.log_to_wpilog else (lambda state: None),
         )
         return SysIdRoutine(
             config, SysIdRoutine.Mechanism(self._drive, self._log, self.mechanism.subsystem, self.mechanism.name)

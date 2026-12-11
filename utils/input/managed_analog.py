@@ -217,7 +217,7 @@ class ManagedAnalog(NtMappingMixin):
             self._slew_limiter = None
             return
         try:
-            from wpimath.filter import SlewRateLimiter
+            from wpimath import SlewRateLimiter
 
             neg_rate = self._extra.get("negative_slew_rate", -self._slew_rate)
             initial = getattr(self, "_last_slew_output", 0.0)

@@ -26,7 +26,7 @@ class HealthAndStatus(commands2.Subsystem):
     """
 
     # Operator-adjustable update rate in seconds; 0 = every periodic call
-    updateRateSec = ntproperty(f"{_B}/updateRateSec", 0.5, writeDefault=False, persistent=True)
+    updateRateSec = ntproperty(f"{_B}/updateRateSec", 0.5, write_default=False, persistent=True)
 
     # -- PDP --
     pdp_voltage = ntproperty(f"{_B}/pdp/voltage", 0.0)
@@ -118,7 +118,7 @@ class HealthAndStatus(commands2.Subsystem):
         # State for bandwidth calculation between calls
         self._prev_net_rx_bytes: int = 0
         self._prev_net_tx_bytes: int = 0
-        self._prev_net_time: float = wpilib.Timer.getFPGATimestamp()
+        self._prev_net_time: float = wpilib.Timer.get_timestamp()
 
         # PDP per-channel currents — dynamic count, use publishers directly
         self._pdp_channels = []
@@ -130,7 +130,7 @@ class HealthAndStatus(commands2.Subsystem):
             ]
 
     def periodic(self):
-        now = wpilib.Timer.getFPGATimestamp()
+        now = wpilib.Timer.get_timestamp()
         rate = self.updateRateSec
         if rate > 0.0 and (now - self._last_update) < rate:
             return
@@ -297,7 +297,7 @@ class HealthAndStatus(commands2.Subsystem):
                         self.net_tx_errors = int(parts[11])
                         self.net_tx_dropped = int(parts[12])
 
-                        now = wpilib.Timer.getFPGATimestamp()
+                        now = wpilib.Timer.get_timestamp()
                         dt = now - self._prev_net_time
                         if dt > 0 and self._prev_net_rx_bytes > 0:
                             self.net_rx_kbps = (rx_bytes - self._prev_net_rx_bytes) / dt / 1024.0

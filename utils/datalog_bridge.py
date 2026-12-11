@@ -87,14 +87,14 @@ def setup_logging(default_level: int = logging.INFO) -> None:
     inst = ntcore.NetworkTableInstance.get_default()
     topic = inst.get_string_topic("/robot/logLevel")
 
-    publisher = topic.publish(ntcore.PubSubOptions(keepDuplicates=False))
+    publisher = topic.publish(ntcore.PubSubOptions(keep_duplicates=False))
     publisher.set_default("INFO")
     inst.get_table("/robot").get_entry("logLevel").set_persistent()
 
     subscriber = topic.subscribe("INFO")
     inst.add_listener(
         subscriber,
-        ntcore.EventFlags.kValueRemote | ntcore.EventFlags.kImmediate,
+        ntcore.EventFlags.VALUE_REMOTE | ntcore.EventFlags.IMMEDIATE,
         _on_log_level_changed,
     )
 

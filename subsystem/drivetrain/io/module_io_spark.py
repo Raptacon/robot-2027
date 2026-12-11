@@ -57,7 +57,7 @@ def make_spark_max(can_id: int) -> rev.SparkMax:
     Args:
         can_id: The controller's CAN ID.
     """
-    brushless = rev.SparkLowLevel.MotorType.kBrushless
+    brushless = rev.SparkLowLevel.MotorType.BRUSHLESS
     try:
         return rev.SparkMax(can_id, brushless)  # pyright: ignore[reportCallIssue]
     except TypeError:
@@ -93,8 +93,8 @@ class ModuleIOSpark(ModuleIO):
 
     @staticmethod
     def _apply(spark: rev.SparkMax, cfg: rev.SparkMaxConfig, what: str) -> bool:
-        error = spark.configure(cfg, rev.ResetMode.kResetSafeParameters, rev.PersistMode.kNoPersistParameters)
-        if error != rev.REVLibError.kOk:
+        error = spark.configure(cfg, rev.ResetMode.RESET_SAFE_PARAMETERS, rev.PersistMode.NO_PERSIST_PARAMETERS)
+        if error != rev.REVLibError.OK:
             log.error("%s SPARK MAX configure failed: %s", what, error)
             return False
         return True
@@ -108,7 +108,7 @@ class ModuleIOSpark(ModuleIO):
         inputs.drive_applied_volts = _volts(self.drive)
         inputs.drive_current_amps, _ = _read(self.drive.get_output_current())
         inputs.drive_temp_c, _ = _read(self.drive.get_motor_temperature())
-        inputs.drive_connected = position_ok and self.drive.get_last_error() == rev.REVLibError.kOk
+        inputs.drive_connected = position_ok and self.drive.get_last_error() == rev.REVLibError.OK
 
         angle, angle_ok = _read(self._steer_encoder.get_position())
         inputs.steer_angle_rad = math.remainder(angle, math.tau)
@@ -116,22 +116,22 @@ class ModuleIOSpark(ModuleIO):
         inputs.steer_applied_volts = _volts(self.steer)
         inputs.steer_current_amps, _ = _read(self.steer.get_output_current())
         inputs.steer_temp_c, _ = _read(self.steer.get_motor_temperature())
-        inputs.steer_connected = angle_ok and self.steer.get_last_error() == rev.REVLibError.kOk
+        inputs.steer_connected = angle_ok and self.steer.get_last_error() == rev.REVLibError.OK
 
     def set_drive_velocity(self, velocity_mps: float, feedforward_volts: float = 0.0) -> None:
         self._drive_loop.set_setpoint(
             velocity_mps,
-            rev.SparkBase.ControlType.kVelocity,
-            rev.ClosedLoopSlot.kSlot0,
+            rev.SparkBase.ControlType.VELOCITY,
+            rev.ClosedLoopSlot.SLOT0,
             feedforward_volts,
-            rev.SparkClosedLoopController.ArbFFUnits.kVoltage,
+            rev.SparkClosedLoopController.ArbFFUnits.VOLTAGE,
         )
 
     def set_drive_voltage(self, volts: float) -> None:
         self.drive.set_voltage(volts)
 
     def set_steer_angle(self, angle_rad: float) -> None:
-        self._steer_loop.set_setpoint(angle_rad, rev.SparkBase.ControlType.kPosition)
+        self._steer_loop.set_setpoint(angle_rad, rev.SparkBase.ControlType.POSITION)
 
     def set_steer_voltage(self, volts: float) -> None:
         self.steer.set_voltage(volts)
@@ -171,15 +171,15 @@ def drive_config(config: RobotConfig, corner: CornerConfig) -> rev.SparkMaxConfi
     settings = config.spark
     m_per_rot = config.drive_m_per_motor_rot
     cfg = rev.SparkMaxConfig()
-    cfg.set_idle_mode(rev.SparkBaseConfig.IdleMode.kBrake)
+    cfg.set_idle_mode(rev.SparkBaseConfig.IdleMode.BRAKE)
     cfg.inverted(corner.drive_inverted)
     cfg.smart_current_limit(settings.drive_current_limit_amps)
     cfg.voltage_compensation(12.0)
     # Meters and m/s instead of rotations and RPM. The default velocity filter
     # (32 ms x 8 samples) reports speed about 112 ms late, which spoils SysId
     # data and the speed loop. 10 ms x 2 samples (what 6328 uses) is about 5 ms.
-    cfg.encoder.positionConversionFactor(m_per_rot).velocityConversionFactor(m_per_rot / 60.0)
-    cfg.encoder.uvwMeasurementPeriod(10).uvwAverageDepth(2)
+    cfg.encoder.position_conversion_factor(m_per_rot).velocity_conversion_factor(m_per_rot / 60.0)
+    cfg.encoder.uvw_measurement_period(10).uvw_average_depth(2)
     cfg.closed_loop.pid(settings.drive_kp, 0.0, 0.0)
     _set_report_periods(cfg, settings.encoder_period_ms)
     return cfg
@@ -197,11 +197,11 @@ def steer_config(config: RobotConfig) -> rev.SparkMaxConfig:
     settings = config.spark
     rad_per_rot = config.preset.steer_rad_per_motor_rot
     cfg = rev.SparkMaxConfig()
-    cfg.set_idle_mode(rev.SparkBaseConfig.IdleMode.kBrake)
+    cfg.set_idle_mode(rev.SparkBaseConfig.IdleMode.BRAKE)
     cfg.inverted(config.preset.steer_inverted)
     cfg.smart_current_limit(settings.steer_current_limit_amps)
     cfg.voltage_compensation(12.0)
-    cfg.encoder.positionConversionFactor(rad_per_rot).velocityConversionFactor(rad_per_rot / 60.0)
+    cfg.encoder.position_conversion_factor(rad_per_rot).velocity_conversion_factor(rad_per_rot / 60.0)
     cfg.closed_loop.pid(settings.steer_kp, 0.0, settings.steer_kd)
     cfg.closed_loop.position_wrapping_enabled(True).position_wrapping_input_range(-math.pi, math.pi)
     _set_report_periods(cfg, settings.encoder_period_ms)

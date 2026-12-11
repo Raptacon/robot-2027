@@ -14,7 +14,7 @@ import math
 
 import commands2
 import pytest
-from wpilib.simulation import DriverStationSim, pauseTiming, resumeTiming
+from wpilib.simulation import DriverStationSim, pause_timing, resume_timing
 
 from commands.drive.calibrate_offsets import CalibrateOffsets, offsets_from_raw
 from commands.drive.characterization import SteerStepTest, WheelRadiusCharacterization, register_swerve
@@ -27,7 +27,7 @@ from utils.sysid.chooser import CharacterizationChooser
 @pytest.fixture
 def scheduler():
     """A command scheduler with the robot enabled, and simulated time we step by hand."""
-    pauseTiming()
+    pause_timing()
     DriverStationSim.set_enabled(True)
     DriverStationSim.notify_new_data()
     commands2.CommandScheduler.reset_instance()
@@ -36,7 +36,7 @@ def scheduler():
     commands2.CommandScheduler.reset_instance()
     DriverStationSim.reset_data()
     DriverStationSim.notify_new_data()
-    resumeTiming()
+    resume_timing()
 
 
 def make_sim(scheduler, sim_drive, config=CONFIG, **options):

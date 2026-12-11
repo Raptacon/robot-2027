@@ -14,7 +14,7 @@ import commands2
 import ntcore
 import pytest
 import wpilib
-from wpilib.simulation import DriverStationSim, pauseTiming, resumeTiming, stepTiming
+from wpilib.simulation import DriverStationSim, pause_timing, resume_timing, step_timing
 
 from sysid_fakes import FakeMotor, run_until_done
 from utils.sysid.characterizable import Gravity, Reading
@@ -27,7 +27,7 @@ from utils.sysid.settings import SysIdSettings
 @pytest.fixture
 def scheduler():
     """A command scheduler with the robot enabled, and simulated time we step by hand."""
-    pauseTiming()
+    pause_timing()
     DriverStationSim.set_enabled(True)
     DriverStationSim.notify_new_data()
     commands2.CommandScheduler.reset_instance()
@@ -36,7 +36,7 @@ def scheduler():
     commands2.CommandScheduler.reset_instance()
     DriverStationSim.reset_data()
     DriverStationSim.notify_new_data()
-    resumeTiming()
+    resume_timing()
 
 
 class FakeLift(FakeMotor):
@@ -142,12 +142,12 @@ class TestRoutines:
         command = SysIdTests(fake.mechanism()).dynamic()
         command.schedule()
         for _ in range(40):
-            stepTiming(0.02)
+            step_timing(0.02)
             scheduler.run()
         assert fake.volts != 0.0
         DriverStationSim.set_enabled(False)
         DriverStationSim.notify_new_data()
-        stepTiming(0.02)
+        step_timing(0.02)
         scheduler.run()
         assert not scheduler.is_scheduled(command)
         assert fake.volts == 0.0

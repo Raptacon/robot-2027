@@ -51,7 +51,7 @@ from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.swerve_math import ModuleTarget, Pose, forward_kinematics, pose_exp
 
 try:  # RobotPy 2026 and earlier
-    from wpimath.system.plant import DCMotor
+    from wpimath import DCMotor
 except ImportError:  # RobotPy 2027 moved it
     from wpimath import DCMotor  # pyright: ignore[reportAttributeAccessIssue]
 
@@ -100,8 +100,8 @@ class _ModulePhysics:
         self.corner = module.corner
         self.corner_sim = corner_sim
         io = module.io
-        self.drive_sim = rev.SparkMaxSim(io.drive, DCMotor.NEO(1))
-        self.steer_sim = rev.SparkMaxSim(io.steer, DCMotor.NEO(1))
+        self.drive_sim = rev.SparkMaxSim(io.drive, DCMotor.neo(1))
+        self.steer_sim = rev.SparkMaxSim(io.steer, DCMotor.neo(1))
         self.encoder_sim = module.encoder.encoder.sim_state
         self._encoder_reading = module.encoder.encoder.get_absolute_position(refresh=False)
         self._written_raw_rot = 0.0
@@ -261,7 +261,7 @@ class SwervePhysics:
             return
         currents = [amps for m in self.modules for amps in m.currents_amps]
         self.battery_volts = BatterySim.calculate(currents)
-        RoboRioSim.setVInVoltage(self.battery_volts)
+        RoboRioSim.set_vin_voltage(self.battery_volts)
 
     def _sensors(self, dt_s: float) -> None:
         for module in self.modules:
