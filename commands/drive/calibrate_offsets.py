@@ -9,7 +9,7 @@ How to calibrate (doc/swerve/tuning-and-calibration.md section 3):
    wheels on each side to get them square.
 3. On the dashboard, press ``Characterization/Calibrate offsets``. It works
    while disabled and never moves a motor.
-4. Copy ``/Characterization/Offsets/python`` into ``offsets_rot`` in the
+4. Copy ``/Telemetry/Characterization/Offsets/python`` into ``offsets_rot`` in the
    robot's config file (it is already in the file's format), and add a line
    to doc/swerve/calibration-log.md in the same commit.
 5. Deploy and run the module check (test mode) to confirm.
@@ -35,7 +35,7 @@ import logging
 from collections.abc import Sequence
 
 import commands2
-import ntcore
+import telemetry
 
 from config.robot_config import wrap_rotations
 from subsystem.drivetrain.drivetrain import Drivetrain
@@ -92,10 +92,7 @@ class CalibrateOffsets(commands2.Command):
         super().__init__()
         self.drivetrain = drivetrain
         self.offsets_rot: tuple[float, ...] | None = None
-        table = ntcore.NetworkTableInstance.get_default().get_table("/Characterization/Offsets")
-        self._corner_pubs = [table.get_double_topic(f"{c.name}_rot").publish() for c in drivetrain.config.corners]
-        self._python_pub = table.get_string_topic("python").publish()
-        self._status_pub = table.get_string_topic("status").publish()
+        self._table = telemetry.get_table("Characterization/Offsets")
         self.set_name("Calibrate offsets")
 
     def initialize(self) -> None:
@@ -104,14 +101,14 @@ class CalibrateOffsets(commands2.Command):
         if missing:
             message = f"Not calibrated: no reading from {', '.join(missing)}"
             log.error(message)
-            self._status_pub.set(message)
+            self._table.log("status", message)
             return
         self.offsets_rot = offsets_from_raw([m.encoder_inputs.raw_rot for m in modules])
         text = offsets_python(self.offsets_rot, [m.corner.name for m in modules])
-        for pub, offset in zip(self._corner_pubs, self.offsets_rot):
-            pub.set(offset)
-        self._python_pub.set(text)
-        self._status_pub.set("Calibrated: copy /Characterization/Offsets/python into the robot config")
+        for corner, offset in zip(self.drivetrain.config.corners, self.offsets_rot):
+            self._table.log(f"{corner.name}_rot", offset)
+        self._table.log("python", text)
+        self._table.log("status", "Calibrated: copy /Telemetry/Characterization/Offsets/python into the robot config")
         log.info("New encoder offsets (paste into the robot config):\n%s", text)
 
     def is_finished(self) -> bool:

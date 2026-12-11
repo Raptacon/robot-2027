@@ -33,7 +33,7 @@ Where the results go:
       (6328 among them) use this for drive kS and kV and only use the SysId
       app for kA. If it and the SysId app disagree a lot, look at the data
       before trusting either.
-    - Wheel radius: ``/Characterization/WheelRadius/radius_m``; copy it into
+    - Wheel radius: ``/Telemetry/Characterization/WheelRadius/radius_m``; copy it into
       ``wheel_radius_m``.
     - Steer step test: ``/Characterization/SteerStep/<corner>/``; use it to
       tune ``steer_kp`` and ``steer_kd`` in ``SparkSettings``. SysId only
@@ -60,7 +60,7 @@ import math
 import statistics
 
 import commands2
-import ntcore
+import telemetry
 
 from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.io.gyro_io_onboard import YawUnwrapper
@@ -209,9 +209,7 @@ class WheelRadiusCharacterization(commands2.Command):
         self._at_speed_s = 0.0
         self._start_heading: float | None = None
         self._start_distances: list[float] = []
-        table = ntcore.NetworkTableInstance.get_default().get_table("/Characterization/WheelRadius")
-        self._radius_pub = table.get_double_topic("radius_m").publish()
-        self._radius_in_pub = table.get_double_topic("radius_in").publish()
+        self._table = telemetry.get_table("Characterization/WheelRadius")
         self.add_requirements(drivetrain)
 
     def initialize(self) -> None:
@@ -253,8 +251,8 @@ class WheelRadiusCharacterization(commands2.Command):
             rolled_m = turned_rad * math.hypot(corner.x_m, corner.y_m)
             radii.append(rolled_m / wheel_turned_rad)
         self.radius_m = statistics.fmean(radii)
-        self._radius_pub.set(self.radius_m)
-        self._radius_in_pub.set(self.radius_m / 0.0254)
+        self._table.log("radius_m", self.radius_m)
+        self._table.log("radius_in", self.radius_m / 0.0254)
         log.info(
             "Wheel radius: %.5f m (%.4f in) over %.1f turns; config has %.5f m",
             self.radius_m,
@@ -314,13 +312,8 @@ class SteerStepTest(commands2.Command):
         self._settled_at: list[float | None] = []
         self._step_settle: list[list[float]] = []
         self._step_overshoot: list[float] = []
-        nt = ntcore.NetworkTableInstance.get_default()
-        self._pubs = {
-            c.name: (
-                nt.get_double_topic(f"/Characterization/SteerStep/{c.name}/settleTime_s").publish(),
-                nt.get_double_topic(f"/Characterization/SteerStep/{c.name}/overshoot_deg").publish(),
-            )
-            for c in drivetrain.config.corners
+        self._tables = {
+            c.name: telemetry.get_table(f"Characterization/SteerStep/{c.name}") for c in drivetrain.config.corners
         }
         self.add_requirements(drivetrain)
 
@@ -388,9 +381,9 @@ class SteerStepTest(commands2.Command):
             overshoot = max(0.0, self._step_overshoot[i])
             self.settle_time_s[corner.name] = settle
             self.overshoot_deg[corner.name] = overshoot
-            settle_pub, overshoot_pub = self._pubs[corner.name]
-            settle_pub.set(settle)
-            overshoot_pub.set(overshoot)
+            table = self._tables[corner.name]
+            table.log("settleTime_s", settle)
+            table.log("overshoot_deg", overshoot)
             log.info("Steer step %s: settles in %.3f s, overshoot %.1f deg", corner.name, settle, overshoot)
 
     def runs_when_disabled(self) -> bool:
