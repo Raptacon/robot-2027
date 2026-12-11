@@ -84,7 +84,7 @@ Hardware versions: `module_io_spark.py` (two SparkMax + NEO, configured from def
 
 - `swerve_math.py`: pure-Python kinematics (inverse, forward least-squares), `discretize`, `desaturate`, `optimize`, `cosine_scale`, `field_to_robot`, `pose_exp`. Uses its own `ChassisSpeeds`/`ModuleTarget` dataclasses so it is the same on RobotPy 2026 and 2027.
 - `module.py`: `SwerveModule` seeds the steer encoder from the absolute encoder on the first good reading, re-seeds while disabled if they disagree by more than 2 degrees, and flags `encoder_failed` (dashboard alert, wheel stopped) after `SEED_TIMEOUT_LOOPS`.
-- `drivetrain.py`: `Drivetrain(commands2.Subsystem)` reads modules then gyro each loop, keeps a continuous heading (falls back to wheel spin rate if the gyro drops out), runs WPILib's pose estimator and plain odometry, and logs struct-typed poses, module states and chassis speeds under `/Drive/`.
+- `drivetrain.py`: `Drivetrain(commands2.Subsystem)` reads modules then gyro each loop, keeps a continuous heading (falls back to wheel spin rate if the gyro drops out), runs WPILib's pose estimator and plain odometry, and logs struct-typed poses, module states and chassis speeds under the `Drive` telemetry table (`/Telemetry/Drive/...`).
 
 WPILib math classes that moved or were renamed in 2027 (geometry, kinematics, estimator) are imported from `utils/wpimath_compat.py`; alerts from `utils/alerts.py`. Use `wpilib.RobotState.isDisabled()` (not `DriverStation`), which exists in both versions.
 

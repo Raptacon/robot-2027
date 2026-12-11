@@ -179,7 +179,7 @@ Logging is part of the swerve work from M2, not an add-on: every tuning step and
 | All NetworkTables values, console output, DS state and joysticks | `DataLogManager.start()`, `logNetworkTables(True)`, `DriverStation.startDataLog` (already in robot-2026's `robot.py`) | M0 |
 | SparkMax CAN data (voltage, current, position, velocity, faults) | URCL (`robotpy-urcl`), needed by the SysId tool | M2 |
 | Per-module inputs each loop: measured angle and speed, setpoints, applied volts, current, temperature | One `ModuleInputs` dataclass per module, published as struct-typed NT values (`SwerveModuleState[]` arrays AdvantageScope draws as swerve vectors) | M2 |
-| Drivetrain: pose, odometry-only pose, vision poses accepted and rejected, chassis speeds commanded vs measured, gyro | Struct-typed NT values under `/Drive/` | M3 |
+| Drivetrain: pose, odometry-only pose, vision poses accepted and rejected, chassis speeds commanded vs measured, gyro | Struct-typed telemetry values under `Drive/` | M3 |
 | Health: loop time, CAN utilization, battery voltage, brownouts, seed failures, module angle disagreement | `LoopTimer` plus a health publisher; alerts via WPILib `Alert` | M3 |
 | Logs to USB stick when present, roboRIO otherwise; old logs pruned | `DataLogManager` default behavior; a cleanup step in the deploy script | M0 |
 

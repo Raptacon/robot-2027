@@ -68,7 +68,7 @@ class SwerveModule:
         io: The module's motors (for example :class:`~subsystem.drivetrain.io.module_io_spark.ModuleIOSpark`).
         encoder: The module's absolute encoder (for example
             :class:`~subsystem.drivetrain.io.abs_encoder_cancoder.AbsoluteEncoderIOCANcoder`).
-        log_prefix: NetworkTables folder for this module's logged inputs.
+        log_prefix: telemetry table for this module's logged inputs.
 
     Attributes:
         inputs: This loop's motor readings. Read-only for other code.
@@ -88,7 +88,7 @@ class SwerveModule:
         config: RobotConfig,
         io: ModuleIO,
         encoder: AbsoluteEncoderIO,
-        log_prefix: str = "/Drive/Module",
+        log_prefix: str = "Drive/Module",
     ) -> None:
         self.corner = corner
         self.config = config
