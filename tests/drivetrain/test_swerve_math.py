@@ -43,13 +43,11 @@ def angle_error(a, b):
     return abs(math.remainder(a - b, math.tau))
 
 
-def wpilib_2026():
-    """WPILib's geometry and kinematics modules, or skip the test on 2027."""
-    try:
-        from wpimath import geometry, kinematics
-    except ImportError:
-        pytest.skip("2027 renamed these classes; the 2026 run covers this")
-    return geometry, kinematics
+def wpilib_math():
+    """WPILib's geometry and kinematics classes (all in ``wpimath`` since RobotPy 2027), twice, for the old two-module call sites."""
+    import wpimath
+
+    return wpimath, wpimath
 
 
 def assert_speeds_equal(a, b, abs_tol=1e-9):
@@ -71,17 +69,17 @@ class TestFieldToRobot:
         assert_speeds_equal(s, ChassisSpeeds(1, 2, 3))
 
     def test_matches_wpilib(self):
-        geometry, kinematics = wpilib_2026()
+        geometry, kinematics = wpilib_math()
         ours = field_to_robot(ChassisSpeeds(1.5, -0.5, 2.5), 2.1)
-        theirs = kinematics.ChassisSpeeds.fromFieldRelativeSpeeds(1.5, -0.5, 2.5, geometry.Rotation2d(2.1))
+        theirs = kinematics.ChassisVelocities(1.5, -0.5, 2.5).to_robot_relative(geometry.Rotation2d(2.1))
         assert_speeds_equal(ours, ChassisSpeeds(theirs.vx, theirs.vy, theirs.omega))
 
 
 class TestDiscretize:
     def test_matches_wpilib(self):
-        _, kinematics = wpilib_2026()
+        _, kinematics = wpilib_math()
         ours = discretize(ChassisSpeeds(1.5, -0.5, 2.5), 0.02)
-        theirs = kinematics.ChassisSpeeds.discretize(1.5, -0.5, 2.5, 0.02)
+        theirs = kinematics.ChassisVelocities(1.5, -0.5, 2.5).discretize(0.02)
         assert_speeds_equal(ours, ChassisSpeeds(theirs.vx, theirs.vy, theirs.omega))
 
     @pytest.mark.parametrize("speeds", MIXED_SPEEDS)
@@ -103,13 +101,13 @@ class TestDiscretize:
 class TestInverseKinematics:
     @pytest.mark.parametrize("speeds", MIXED_SPEEDS)
     def test_matches_wpilib(self, speeds):
-        geometry, kinematics = wpilib_2026()
+        geometry, kinematics = wpilib_math()
         wpi = kinematics.SwerveDrive4Kinematics(*[geometry.Translation2d(x, y) for x, y in RECTANGLE])
-        theirs = wpi.toSwerveModuleStates(
-            kinematics.ChassisSpeeds(speeds.vx_mps, speeds.vy_mps, speeds.omega_rad_per_s)
+        theirs = wpi.to_swerve_module_velocities(
+            kinematics.ChassisVelocities(speeds.vx_mps, speeds.vy_mps, speeds.omega_rad_per_s)
         )
         for ours, wheel in zip(inverse_kinematics(speeds, RECTANGLE), theirs):
-            assert ours.speed_mps == pytest.approx(wheel.speed)
+            assert ours.speed_mps == pytest.approx(wheel.velocity)
             assert angle_error(ours.angle_rad, wheel.angle.radians()) < 1e-9
 
     def test_spin_in_place_wheel_speed_is_omega_times_radius(self):
@@ -135,12 +133,12 @@ class TestForwardKinematics:
     def test_matches_wpilib_when_a_wheel_slips(self):
         # One wheel reads 30% fast, so no robot motion fits all four exactly;
         # both versions should pick the same best fit.
-        geometry, kinematics = wpilib_2026()
+        geometry, kinematics = wpilib_math()
         wheels = inverse_kinematics(ChassisSpeeds(1.0, 0.3, 0.8), RECTANGLE)
         wheels[0] = ModuleTarget(wheels[0].speed_mps * 1.3, wheels[0].angle_rad)
         wpi = kinematics.SwerveDrive4Kinematics(*[geometry.Translation2d(x, y) for x, y in RECTANGLE])
-        states = [kinematics.SwerveModuleState(w.speed_mps, geometry.Rotation2d(w.angle_rad)) for w in wheels]
-        theirs = wpi.toChassisSpeeds(tuple(states))
+        states = [kinematics.SwerveModuleVelocity(w.speed_mps, geometry.Rotation2d(w.angle_rad)) for w in wheels]
+        theirs = wpi.to_chassis_velocities(tuple(states))
         assert_speeds_equal(forward_kinematics(wheels, RECTANGLE), ChassisSpeeds(theirs.vx, theirs.vy, theirs.omega))
 
     def test_one_slipping_wheel_is_averaged_out(self):
@@ -212,12 +210,12 @@ class TestPoseExp:
 
     @pytest.mark.parametrize("speeds", MIXED_SPEEDS)
     def test_matches_wpilib(self, speeds):
-        geometry, _ = wpilib_2026()
+        geometry, _ = wpilib_math()
         start = Pose(1.0, 2.0, 0.5)
         dt = 0.3
         ours = pose_exp(start, speeds, dt)
         twist = geometry.Twist2d(speeds.vx_mps * dt, speeds.vy_mps * dt, speeds.omega_rad_per_s * dt)
-        theirs = geometry.Pose2d(1.0, 2.0, geometry.Rotation2d(0.5)).exp(twist)
+        theirs = geometry.Pose2d(1.0, 2.0, geometry.Rotation2d(0.5)).transform_by(twist.exp())
         assert ours.x_m == pytest.approx(theirs.x)
         assert ours.y_m == pytest.approx(theirs.y)
         assert angle_error(ours.heading_rad, theirs.rotation().radians()) < 1e-9

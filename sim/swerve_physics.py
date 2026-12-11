@@ -18,8 +18,7 @@ CANcoder and gyro objects reading back the values written here.
 
 Real problems you can give the simulated robot (see :class:`CornerSim`):
 which way each wheel points at power-on, gears or a wheel that don't match
-the config, an absolute encoder that is a little off, gyro drift, and an
-unplugged gyro (:attr:`SwervePhysics.gyro_connected`).
+the config, an absolute encoder that is a little off, and gyro drift.
 
 Example:
     In a test (needs the vendor libraries, so not run here):
@@ -50,10 +49,8 @@ from sim.motor_plant import NOMINAL_VOLTS, MotorPlant
 from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.swerve_math import ModuleTarget, Pose, forward_kinematics, pose_exp
 
-try:  # RobotPy 2026 and earlier
-    from wpimath import DCMotor
-except ImportError:  # RobotPy 2027 moved it
-    from wpimath import DCMotor  # pyright: ignore[reportAttributeAccessIssue]
+from wpilib.simulation import OnboardIMUSim
+from wpimath import DCMotor
 
 SUBSTEP_S = 0.001
 """Physics step, seconds. A SPARK MAX runs its control loop every 1 ms."""
@@ -66,9 +63,6 @@ A guess for a ~50 kg robot until the drive SysId test measures kV and kA.
 
 STEER_TAU_S = 0.01
 """How quickly a steer motor reaches a new speed, seconds. A guess until steer SysId runs."""
-
-NAVX_SIM_DEVICE = "navX-Sensor[4]"
-"""The NavX's name in WPILib's simulator (the MXP SPI port)."""
 
 
 @dataclass(frozen=True)
@@ -182,8 +176,7 @@ class SwervePhysics:
     """The simulated swerve drivetrain: motors, wheels, CANcoders, gyro and battery.
 
     Build it after the drivetrain, from the real devices the drivetrain made
-    (``ModuleIOSpark``, ``AbsoluteEncoderIOCANcoder`` and ``GyroIONavX`` or
-    ``GyroIOOnboard``).
+    (``ModuleIOSpark``, ``AbsoluteEncoderIOCANcoder`` and ``GyroIOOnboard``).
 
     Args:
         drivetrain: The drivetrain the robot code built.
@@ -200,7 +193,6 @@ class SwervePhysics:
             apart.
         true_heading_rad: Which way the robot really faces, continuous
             (two turns left is 4 pi).
-        gyro_connected: Set to ``False`` to unplug the gyro.
         battery_volts: The battery voltage this step.
     """
 
@@ -218,7 +210,6 @@ class SwervePhysics:
         self._last_distances = [m.true_distance_m for m in self.modules]
         self._gyro = _GyroWriter(drivetrain.gyro)
         self.gyro_drift_rad_per_s = gyro_drift_rad_per_s
-        self.gyro_connected = True
         self.battery = battery
         self.battery_volts = NOMINAL_VOLTS
         self.true_pose = Pose()
@@ -268,13 +259,13 @@ class SwervePhysics:
             module.write_encoder()
         self._drift_rad += self.gyro_drift_rad_per_s * dt_s
         rate = self._turned_rad / dt_s + self.gyro_drift_rad_per_s if dt_s > 0 else 0.0
-        self._gyro.write(self.true_heading_rad + self._drift_rad, rate, self.gyro_connected)
+        self._gyro.write(self.true_heading_rad + self._drift_rad, rate)
 
     def wait_for_sensors(self, encoders: bool = False, timeout_s: float = 0.25) -> bool:
         """Wait (in real time) until the gyro, and optionally the CANcoders, report what was written.
 
-        The NavX and CANcoder simulators deliver new readings from their own
-        threads a few milliseconds later, like real CAN and SPI messages.
+        The CANcoder simulators deliver new readings from their own
+        threads a few milliseconds later, like real CAN messages.
         ``robotpy sim`` runs in real time so it never needs this, but a test
         that runs faster than real time calls it after :meth:`step` so the
         robot code reads this step's values.
@@ -289,7 +280,7 @@ class SwervePhysics:
         """
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            gyro_ok = not self.gyro_connected or self._gyro.caught_up()
+            gyro_ok = self._gyro.caught_up()
             if gyro_ok and (not encoders or all(m.encoder_caught_up() for m in self.modules)):
                 return True
             time.sleep(0.001)
@@ -297,50 +288,25 @@ class SwervePhysics:
 
 
 class _GyroWriter:
-    """Writes the robot's heading into whichever gyro simulator the robot code is reading.
+    """Writes the robot's heading into SystemCore's IMU simulator.
 
     Args:
-        gyro: The drivetrain's gyro IO: ``GyroIONavX`` (the NavX simulator,
-            clockwise-positive degrees) or ``GyroIOOnboard`` (SystemCore's
-            IMU simulator, RobotPy 2027).
+        gyro: The drivetrain's gyro IO (``GyroIOOnboard``).
     """
 
     def __init__(self, gyro) -> None:
-        # Both gyro IOs flip by ``_sign`` when reading; flip by the same sign
+        # The gyro IO flips by ``_sign`` when reading; flip by the same sign
         # when writing so the robot code reads the true heading.
         self._sign = gyro._sign
-        self._written_deg = 0.0
-        if hasattr(gyro, "ahrs"):
-            from wpilib.simulation import SimDeviceSim
+        self._imu = OnboardIMUSim()
 
-            device = SimDeviceSim(NAVX_SIM_DEVICE)
-            self._connected = device.get_boolean("Connected")
-            self._yaw = device.get_double("Yaw")
-            self._rate = device.get_double("Rate")
-            self._ahrs = gyro.ahrs
-            self._imu = None
-        else:
-            from wpilib.simulation import OnboardIMUSim  # pyright: ignore[reportAttributeAccessIssue]
-
-            self._imu = OnboardIMUSim()
-
-    def write(self, heading_rad: float, rate_rad_per_s: float, connected: bool) -> None:
-        if self._imu is not None:
-            self._imu.set_yaw(math.remainder(self._sign * heading_rad, math.tau))
-            self._imu.set_gyro_rate_z(self._sign * rate_rad_per_s)
-            return
-        self._connected.set(connected)
-        if connected:
-            # The NavX reports yaw from -180 to 180 degrees.
-            self._written_deg = math.degrees(math.remainder(self._sign * heading_rad, math.tau))
-            self._yaw.set(self._written_deg)
-            self._rate.set(math.degrees(self._sign * rate_rad_per_s))
+    def write(self, heading_rad: float, rate_rad_per_s: float) -> None:
+        self._imu.set_yaw(math.remainder(self._sign * heading_rad, math.tau))
+        self._imu.set_gyro_rate_z(self._sign * rate_rad_per_s)
 
     def caught_up(self) -> bool:
-        """``True`` once the gyro reports the last heading written to it."""
-        if self._imu is not None:
-            return True  # SystemCore's IMU simulator answers straight away
-        return abs(math.remainder(self._ahrs.get_yaw() - self._written_deg, 360.0)) < 0.01
+        """``True`` once the gyro reports the last heading written to it (the IMU simulator answers straight away)."""
+        return True
 
 
 def _keep_encoder_resets(spark_sim: rev.SparkMaxSim) -> None:

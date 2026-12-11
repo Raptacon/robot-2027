@@ -1,8 +1,5 @@
 """
-The SystemCore gyro: the IMU built into SystemCore (RobotPy 2027 and later).
-
-On a roboRIO there is no built-in IMU; we use a NavX there
-(:mod:`subsystem.drivetrain.io.gyro_io_navx`).
+The gyro: the IMU built into SystemCore.
 
 The IMU's yaw goes from -pi to pi and jumps when it passes pi. Odometry
 wants an angle that keeps counting (two full turns = 4 x pi), so this
@@ -24,11 +21,6 @@ import wpilib
 
 from config.robot_config import RobotConfig
 from subsystem.drivetrain.io.gyro_io import GyroInputs, GyroIO
-
-
-def has_onboard_imu() -> bool:
-    """Return ``True`` if this WPILib has SystemCore's ``OnboardIMU`` (RobotPy 2027 and later)."""
-    return hasattr(wpilib, "OnboardIMU")
 
 
 class YawUnwrapper:

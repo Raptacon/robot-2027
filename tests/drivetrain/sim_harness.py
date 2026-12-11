@@ -40,8 +40,6 @@ from sim.swerve_physics import CornerSim, SwervePhysics  # noqa: E402
 from sim.swerve_physics import DCMotor  # noqa: E402
 from subsystem.drivetrain.drivetrain_hardware import build_drivetrain  # noqa: E402
 from subsystem.drivetrain.io import module_io_spark  # noqa: E402
-from subsystem.drivetrain.io.gyro_io import GyroIO  # noqa: E402
-from subsystem.drivetrain.io.gyro_io_onboard import has_onboard_imu  # noqa: E402
 from subsystem.drivetrain.swerve_math import ChassisSpeeds  # noqa: E402
 
 LOOP_S = 0.02
@@ -61,21 +59,6 @@ def _shared_spark_max(can_id: int) -> rev.SparkMax:
 
 
 module_io_spark.make_spark_max = _shared_spark_max
-
-_navx: GyroIO | None = None
-
-
-def shared_gyro(config: RobotConfig = CONFIG) -> GyroIO | None:
-    """The NavX every test shares, or ``None`` on SystemCore (``build_drivetrain`` makes its IMU)."""
-    global _navx
-    if has_onboard_imu():
-        return None
-    pytest.importorskip("navx")
-    if _navx is None:
-        from subsystem.drivetrain.io.gyro_io_navx import GyroIONavX
-
-        _navx = GyroIONavX(config)
-    return _navx
 
 
 def _power_on(spark: rev.SparkMax) -> None:
@@ -119,7 +102,7 @@ class SimDrive:
         enabled: bool = True,
         **physics_options,
     ) -> None:
-        self.drivetrain = build_drivetrain(config, loop_period_s=LOOP_S, gyro=shared_gyro(config))
+        self.drivetrain = build_drivetrain(config, loop_period_s=LOOP_S)
         for module in self.drivetrain.modules:
             _power_on(module.io.drive)  # pyright: ignore[reportAttributeAccessIssue]
             _power_on(module.io.steer)  # pyright: ignore[reportAttributeAccessIssue]
