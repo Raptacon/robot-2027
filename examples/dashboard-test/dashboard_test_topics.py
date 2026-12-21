@@ -1,7 +1,12 @@
 """Test topics for dashboard development (simulation only).
 
 Publishes moving structs and enum structs under ``/DashTest/`` so a
-dashboard (raptaboard, Elastic, AdvantageScope) has something to decode:
+dashboard (raptaboard, Elastic, AdvantageScope) has something to decode.
+
+Field positions are in WPILib 2027's field frame: the origin at the center of
+the field on the floor, +X toward the blue alliance wall, +Y to the left
+facing +X (meters). A dashboard showing them on a field uses that frame, not
+2026's blue-corner one.
 
 - ``OrbitPose`` (Pose2d): circles the field center once every ~6 s, facing
   along its path.
@@ -41,7 +46,9 @@ dashboard (raptaboard, Elastic, AdvantageScope) has something to decode:
 - ``SeenTags`` (int[]): the 2026 field's AprilTags that Robot-2026's two
   cameras would see from ``OrbitPose``: in a camera's 70 degree FOV, within
   6 m, and facing it within 60 degrees (the camera visualizer's rules, in
-  2D and without its line-of-sight check).
+  2D and without its line-of-sight check). The tags' places come from
+  WPILib's layout in ``fields/2026-rebuilt-welded.json`` (see
+  ``fields/README.md``).
 - ``ModuleStates`` (SwerveModuleState[]): four modules spinning.
 - ``CyclingMode`` (DashTestMode): an enum that steps every second through
   kIdle, kIntake, kShoot, kClimb and then 7, a value with no name, so a
@@ -98,9 +105,11 @@ Not for competition code: robot.py only creates this in simulation.
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import struct
+from pathlib import Path
 
 import ntcore
 import telemetry
@@ -126,10 +135,10 @@ SPEEDS_REACHED = 0.9
 SPIN_REACHED = 0.8
 """How much of the commanded spin the scripted measured speeds reach."""
 
-# Field size used by WPILib's 2026 field (meters); only the center matters here.
-FIELD_LENGTH_M = 16.54
-FIELD_WIDTH_M = 8.07
-CENTER = Translation2d(FIELD_LENGTH_M / 2, FIELD_WIDTH_M / 2)
+# The field's center: the origin of WPILib 2027's field frame (meters).
+CENTER = Translation2d(0.0, 0.0)
+TAG_LAYOUT = Path(__file__).parent / "fields" / "2026-rebuilt-welded.json"
+"""WPILib's 2026 field, whose ``field-tags`` are the AprilTags' places."""
 ORBIT_RADIUS_M = 2.0
 ORBIT_RATE_RAD_PER_S = 1.0
 
@@ -383,17 +392,32 @@ class DashboardTestTopics:
         return (2.0 * math.sin(0.4 * t), 1.0 * math.sin(0.25 * t), 1.5 * math.sin(0.3 * t))
 
     @staticmethod
-    def _load_tags() -> list[tuple[int, float, float, float]]:
-        """The 2026 field's AprilTags as (id, x, y, yaw radians), blue-corner frame."""
-        try:
-            import robotpy_apriltag
+    def _load_tags(path: Path = TAG_LAYOUT) -> list[tuple[int, float, float, float]]:
+        """The AprilTags in the WPILib field file at ``path``.
 
-            layout = robotpy_apriltag.AprilTagFieldLayout.load_field(
-                robotpy_apriltag.AprilTagField.K2026_REBUILT_WELDED
-            )
-        except Exception:  # RobotPy 2027 alpha 8 has no field layouts yet: no tags seen
-            return []
-        return [(t.ID, t.pose.x, t.pose.y, t.pose.rotation().z) for t in layout.get_tags()]
+        RobotPy 2027 has no AprilTag field layouts, so the tags are read from
+        the field's JSON instead (WPILib's ``fields`` format).
+
+        Args:
+            path: a WPILib field JSON with a ``field-tags`` list.
+
+        Returns:
+            Each tag as (id, x meters, y meters, yaw radians), in WPILib
+            2027's field frame; the yaw is the way the tag faces,
+            counterclockwise from +X.
+
+        >>> tags = DashboardTestTopics._load_tags()
+        >>> len(tags)
+        32
+        """
+        tags = []
+        for tag in json.loads(path.read_text())["field-tags"]:
+            where = tag["pose"]["translation"]
+            q = tag["pose"]["rotation"]["quaternion"]
+            w, x, y, z = q["W"], q["X"], q["Y"], q["Z"]
+            yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+            tags.append((tag["ID"], where["x"], where["y"], yaw))
+        return tags
 
     def _log_target(self) -> None:
         """Log the dashboard's target when it's set, moved or cleared."""
