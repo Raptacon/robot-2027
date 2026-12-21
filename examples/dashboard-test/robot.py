@@ -2,12 +2,12 @@
 
 Run it in the simulator and point a dashboard (raptaboard, Elastic,
 AdvantageScope) at it. It runs on the RobotPy 2027 beta (``pyproject.toml``),
-newer than the main robot's alpha (the vendor libraries have no beta builds
-yet), so give it a Python 3.15 environment of its own::
+newer than the main robot's alpha (``requirements.txt`` here says why), so
+give it a Python 3.15 environment of its own::
 
     cd examples/dashboard-test
     python3.15 -m venv .venv-beta
-    .venv-beta/bin/pip install --pre "robotpy[all]==2027.1.0b1"
+    .venv-beta/bin/pip install --pre -r requirements.txt
     .venv-beta/bin/python -m robotpy sim
 
 Everything it publishes is described in :mod:`dashboard_test_topics`. It has
