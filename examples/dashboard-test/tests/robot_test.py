@@ -46,3 +46,50 @@ def test_the_cameras_see_tags_somewhere_on_the_orbit():
 
 def test_the_orbit_goes_round_the_field_center():
     assert (CENTER.x, CENTER.y) == (0.0, 0.0)
+
+
+def test_the_pretend_systemcore_copies_alerts_in_its_format():
+    import ntcore
+    from wpiutil import Alert
+
+    from fake_systemcore_alerts import FakeSystemCoreAlerts
+
+    inst = ntcore.NetworkTableInstance.create()
+    try:
+        fault = Alert("Alerts", "claude_test_fault", "Pretend fault", Alert.Level.HIGH)
+        note = Alert("CTRE", "claude_test_note", "Pretend note", Alert.Level.LOW)
+        fake = FakeSystemCoreAlerts(inst, [("Alerts", "claude_test_fault", fault), ("CTRE", "claude_test_note", note)])
+        active = inst.get_integer_topic("/Netcomm/Alerts/Alerts/0/claude_test_fault/active").subscribe(-1)
+        text = inst.get_string_topic("/Netcomm/Alerts/Alerts/0/claude_test_fault/text").subscribe("")
+        note_active = inst.get_integer_topic("/Netcomm/Alerts/CTRE/2/claude_test_note/active").subscribe(-1)
+
+        fake.periodic()
+        assert (active.get(), text.get(), note_active.get()) == (0, "Pretend fault", 0)
+
+        fault.set(True)
+        fake.periodic()
+        came_on = active.get()
+        assert came_on > 0
+        fake.periodic()
+        assert active.get() == came_on, "the time it came on, not the time now"
+
+        fault.set(False)
+        fake.periodic()
+        assert active.get() == 0
+        fault.close()
+        note.close()
+    finally:
+        ntcore.NetworkTableInstance.destroy(inst)
+
+
+def test_some_values_carry_their_unit():
+    import ntcore
+
+    inst = ntcore.NetworkTableInstance.create()
+    try:
+        topics = DashboardTestTopics(inst)
+        battery = inst.get_topic("/DashTest/BatteryVoltage")
+        assert battery.get_property("unit") == "V"
+        assert [group for group, _, _ in topics.alerts()] == ["Alerts", "Alerts", "Alerts", "CTRE"]
+    finally:
+        ntcore.NetworkTableInstance.destroy(inst)

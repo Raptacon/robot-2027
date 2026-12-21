@@ -65,11 +65,12 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   elevator rising and falling (0.4 to 1.2) with an arm on top swinging
   between -60 and 60 degrees, for a dashboard's Mechanism2d view.
 - ``DashTest/Auto mode`` and
-  ``DashTest/Test mode`` (under ``/Tunables/``, mirrored under ``/SmartDashboard/``): ``tunables.Selectable`` choosers, as a
+  ``DashTest/Test mode`` (under ``/Tunables/``): ``tunables.Selectable`` choosers, as a
   team would make for picking the auto routine (four options) and which
   test to run in test mode (two: Module check, Drive square), for a
-  dashboard's Dropdown or Split Button Chooser or Enum Toggle; the robot
-  logs the choice it reads when it changes.
+  dashboard's Dropdown or Split Button Chooser or Enum Toggle. The robot
+  shows the choice it accepted in ``selected/value``, a dashboard writes its
+  pick to ``selected/tune``, and the robot logs the choice when it changes.
 - ``ManualChooser``: a chooser made by hand from plain topics (no
   tunables, not under Tunables or SmartDashboard), to show a dashboard finds a
   chooser by its ``.type`` anywhere: ``.type`` ("String Chooser"),
@@ -83,14 +84,34 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
 - ``ArmLevel`` (int): published once as 0 and never overwritten, for an
   enum widget whose names (0 = Low, 1 = Mid, 2 = High) are listed in the
   dashboard; the robot logs changes.
-- Alerts (WPILib ``Alert``
-  with the robot's own): a warning and an info that stay on, and an error
-  that comes on for 3 s every 10 s, so a dashboard's Alerts widget shows a
-  new error arriving and clearing.
+- Alerts (WPILib ``Alert``, in the group ``Alerts``): a warning and an info
+  that stay on, and an error that comes on for 3 s every 10 s, so a
+  dashboard's Alerts widget shows a new error arriving and clearing; and a
+  pretend Phoenix 6 fault in the group ``CTRE``, on while the battery sags
+  below 11.5 V. SystemCore serves alerts from its own NT server on port 6810,
+  which the simulator doesn't have: :meth:`DashboardTestTopics.alerts` lists
+  them for robot.py's pretend one (``fake_systemcore_alerts.py``).
+- Units: ``BatteryVoltage`` (``V``), ``IntakeExtensionIn`` (``in``) and
+  ``Sine`` (``m``) carry a ``unit`` topic property, as ``telemetry.log_unit``
+  sets, for dashboards that show it.
 - ``Setpoint`` (double): published once as 0.0 and never overwritten, for a
   dashboard's Number Slider to change; the robot logs changes.
 - ``SetpointEcho`` (double): set every loop to the ``Setpoint`` value the
   robot read.
+- Under ``/Telemetry/DashTest/`` (logged with ``telemetry.log`` every loop,
+  as robot code logs WPILib's objects in 2027):
+
+  - ``Field`` (a WPILib ``Field2d``): its ``Robot`` follows ``OrbitPose`` and
+    its ``Fleet`` object is ``Fleet``'s three robots, each a ``struct:Pose2d[]``.
+  - ``LiftPID`` (a ``PIDController``): an elevator following the Lift's
+    setpoint, with gains, setpoint, measurement and error.
+  - ``Driver`` (an ``XboxController`` on port 0, ``.type`` ``HID:Xbox``): its
+    buttons and axes, moved by the sim GUI's joysticks.
+  - ``Intake`` (a commands2 ``Subsystem``), its default command
+    ``IntakeIdle`` and ``IntakeRun``, a command that runs for 2 s of every 4
+    (while the intake is out), and ``Scheduler`` (the ``CommandScheduler``:
+    the running commands' ids and names). Both commands run while disabled,
+    so a dashboard shows them change without enabling.
 - ``Seconds`` (int), ``Sine`` (double) and ``ModeName`` (string, the name of
   ``CyclingMode``'s mode): plain values for a Text Display.
 
@@ -111,11 +132,13 @@ import math
 import struct
 from pathlib import Path
 
+import commands2
 import ntcore
 import telemetry
 import tunables
 import wpilib
 from wpimath import (
+    PIDController,
     ChassisVelocities,
     Pose2d,
     Pose3d,
@@ -173,7 +196,14 @@ INTAKE_MODES = ["Stowed", "Intaking", "Shooting"]
 INTAKE_STEP_S = 5.0
 ALERT_CYCLE_S = 10.0
 ALERT_ON_S = 3.0
+SAG_ALERT_V = 11.5
+"""The pretend CTRE fault is on while the scripted battery is below this (V)."""
+INTAKE_RUN_S = 2.0
+LIFT_PID_GAINS = (4.0, 0.0, 0.2)
+"""The lift PIDController's P, I and D, for show (it moves a pretend elevator)."""
 MANUAL_DEFAULT = "Medium"
+CTRE_FAULT = 'TalonFX 3 ("rio") Fault_Undervoltage'
+"""A pretend Phoenix 6 fault's name, in SystemCore's ``<Device> <id> ("<bus>") <Kind>`` form."""
 
 
 def pack_mode(mode: int, health: int, elapsed_s: float) -> bytes:
@@ -196,7 +226,7 @@ class DashboardTestTopics:
         self.orbit = inst.get_struct_topic(PREFIX + "OrbitPose", Pose2d).publish()
         self.orbit3d = inst.get_struct_topic(PREFIX + "OrbitPose3d", Pose3d).publish()
         self.tumble = inst.get_struct_topic(PREFIX + "TumblePose", Pose3d).publish()
-        self.battery = inst.get_double_topic(PREFIX + "BatteryVoltage").publish()
+        self.battery = self._with_unit(inst.get_double_topic(PREFIX + "BatteryVoltage"), "V")
         self.commanded_speeds = inst.get_struct_topic(PREFIX + "CommandedSpeeds", ChassisVelocities).publish()
         self.measured_speeds = inst.get_struct_topic(PREFIX + "MeasuredSpeeds", ChassisVelocities).publish()
         self.orbit_heading = inst.get_struct_topic(PREFIX + "OrbitHeading", Rotation2d).publish()
@@ -222,7 +252,7 @@ class DashboardTestTopics:
         self.target_sub = inst.get_struct_topic("/raptaboard/target", Pose2d).subscribe(Pose2d())
         self.target_set_sub = inst.get_boolean_topic("/raptaboard/target_set").subscribe(False)
         self._last_target = None
-        self.intake_extension = inst.get_double_topic(PREFIX + "IntakeExtensionIn").publish()
+        self.intake_extension = self._with_unit(inst.get_double_topic(PREFIX + "IntakeExtensionIn"), "in")
         self.tags = self._load_tags()
         self.modules = inst.get_struct_array_topic(PREFIX + "ModuleStates", SwerveModuleVelocity).publish()
 
@@ -231,7 +261,7 @@ class DashboardTestTopics:
 
         self.blink = inst.get_boolean_topic(PREFIX + "Blink").publish()
         self.seconds = inst.get_integer_topic(PREFIX + "Seconds").publish()
-        self.sine = inst.get_double_topic(PREFIX + "Sine").publish()
+        self.sine = self._with_unit(inst.get_double_topic(PREFIX + "Sine"), "m")
         self.mode_name = inst.get_string_topic(PREFIX + "ModeName").publish()
 
         selected = inst.get_raw_topic(PREFIX + "SelectedMode")
@@ -303,6 +333,36 @@ class DashboardTestTopics:
         self.test_info = Alert("dashtest_on", "DashTest: test topics are on", Alert.Level.LOW)
         self.test_info.set(True)
         self.test_error = Alert("dashtest_fault", "DashTest: pretend encoder fault (3 s every 10 s)", Alert.Level.HIGH)
+        self.ctre_fault = Alert("CTRE", CTRE_FAULT, "Undervoltage", Alert.Level.HIGH)
+
+        # WPILib objects logged with telemetry, as 2027 robot code does.
+        self.field = wpilib.Field2d()
+        self.lift_pid = PIDController(*LIFT_PID_GAINS)
+        self.lift_height = 0.8
+        self.driver = wpilib.XboxController(0)
+        self.intake = commands2.Subsystem()
+        self.intake.set_name("Intake")
+        self.intake_idle = (
+            commands2.RunCommand(lambda: None, self.intake).ignoring_disable(True).with_name("IntakeIdle")
+        )
+        self.intake.set_default_command(self.intake_idle)
+        self.intake_run = (
+            commands2.RunCommand(lambda: None, self.intake)
+            .with_timeout(INTAKE_RUN_S)
+            .ignoring_disable(True)
+            .with_name("IntakeRun")
+        )
+        self.scheduler = commands2.CommandScheduler.get_instance()
+        self._was_out = False
+
+    def alerts(self) -> list[tuple[str, str, Alert]]:
+        """Every alert this publishes, as ``(group, name, alert)``, for the pretend SystemCore."""
+        return [
+            ("Alerts", "dashtest_battery", self.test_warning),
+            ("Alerts", "dashtest_on", self.test_info),
+            ("Alerts", "dashtest_fault", self.test_error),
+            ("CTRE", CTRE_FAULT, self.ctre_fault),
+        ]
 
     def periodic(self, now_s: float) -> None:
         """Update every moving topic for time ``now_s`` (seconds)."""
@@ -326,7 +386,9 @@ class DashboardTestTopics:
                 ),
             )
         )
-        self.battery.set(self._battery_volts(now_s))
+        volts = self._battery_volts(now_s)
+        self.battery.set(volts)
+        self.ctre_fault.set(volts < SAG_ALERT_V)
         commanded = self._scripted_speeds(now_s)
         self.commanded_speeds.set(ChassisVelocities(*commanded))
         late = self._scripted_speeds(now_s - SPEEDS_LAG_S)
@@ -335,7 +397,8 @@ class DashboardTestTopics:
         )
         self.orbit_heading.set(p.rotation())
         self.gyro_value.set(-p.rotation().degrees())
-        self.fleet.set([self._orbit_pose(angle + i * 2 * math.pi / 3) for i in range(3)])
+        self.fleet_poses = [self._orbit_pose(angle + i * 2 * math.pi / 3) for i in range(3)]
+        self.fleet.set(self.fleet_poses)
         self.seen_tags.set(self._seen_tags(p))
         self.seen_fuel.set(self._seen_fuel(p))
         self._log_target()
@@ -364,6 +427,39 @@ class DashboardTestTopics:
         self.elevator.set_length(0.8 + 0.4 * math.sin(now_s * 0.7))
         self.arm.set_angle(60.0 * math.sin(now_s * 1.1))
         telemetry.log("DashTest/Lift", self.lift)
+        self._log_wpilib_objects(p, out)
+
+    def _log_wpilib_objects(self, robot: Pose2d, intake_out: bool) -> None:
+        """Move and log the Field2d, PIDController, Xbox controller and commands."""
+        self.field.set_robot_pose(robot)
+        self.field.get_object("Fleet").set_poses(self.fleet_poses)
+        telemetry.log("DashTest/Field", self.field)
+
+        # A pretend elevator: the PID's output is its speed (m/s) toward the Lift's height,
+        # for one 20 ms loop.
+        speed = self.lift_pid.calculate(self.lift_height, self.elevator.get_length())
+        self.lift_height += speed * 0.02
+        telemetry.log("DashTest/LiftPID", self.lift_pid)
+
+        telemetry.log("DashTest/Driver", self.driver)
+
+        if intake_out and not self._was_out:
+            self.scheduler.schedule(self.intake_run)
+        self._was_out = intake_out
+        telemetry.log("DashTest/Intake", self.intake)
+        telemetry.log("DashTest/IntakeRun", self.intake_run)
+        telemetry.log("DashTest/IntakeIdle", self.intake_idle)
+        telemetry.log("DashTest/Scheduler", self.scheduler)
+
+    @staticmethod
+    def _with_unit(topic: ntcore.DoubleTopic, unit: str) -> ntcore.DoublePublisher:
+        """A publisher for ``topic``, with the topic's ``unit`` property set as ``telemetry.log_unit`` sets it.
+
+        The property is set after publishing: set before, it's dropped.
+        """
+        publisher = topic.publish()
+        topic.set_property("unit", unit)
+        return publisher
 
     @staticmethod
     def _chooser(key: str, default: str, others: tuple[str, ...]) -> tunables.Selectable[str]:

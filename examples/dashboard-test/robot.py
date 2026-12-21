@@ -10,14 +10,18 @@ give it a Python 3.15 environment of its own::
     .venv-beta/bin/pip install --pre -r requirements.txt
     .venv-beta/bin/python -m robotpy sim
 
-Everything it publishes is described in :mod:`dashboard_test_topics`. It has
+Everything it publishes is described in :mod:`dashboard_test_topics`. Its
+alerts also go to a pretend SystemCore alerts server on port 6810
+(:mod:`fake_systemcore_alerts`), as the simulator has none. It has
 no drivetrain and no hardware, so it starts anywhere. Raptaboard's
 ``layouts/robot2027_sim.json`` is made for it.
 """
 
+import commands2
 import wpilib
 
 from dashboard_test_topics import DashboardTestTopics
+from fake_systemcore_alerts import FakeSystemCoreAlerts
 
 
 class MyRobot(wpilib.TimedRobot):
@@ -26,6 +30,9 @@ class MyRobot(wpilib.TimedRobot):
     def __init__(self) -> None:
         super().__init__()
         self.topics = DashboardTestTopics()
+        self.systemcore = FakeSystemCoreAlerts.serve(self.topics.alerts())
 
     def robot_periodic(self) -> None:
         self.topics.periodic(wpilib.Timer.get_timestamp())
+        commands2.CommandScheduler.get_instance().run()
+        self.systemcore.periodic()
