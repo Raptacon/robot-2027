@@ -216,3 +216,33 @@ def test_a_dashboard_changes_gains_and_the_turrets_goal():
     finally:
         tunables.TunableRegistry.reset()
         ntcore.NetworkTableInstance.destroy(inst)
+
+
+def test_the_pretend_controller_logs_what_a_real_one_does():
+    """The same .type, names and kinds of values as WPILib's DualSenseController, one button held at a time."""
+    import telemetry
+    import wpilib
+
+    from pretend_controller import BUTTONS, PRESS_S, PretendController
+
+    mock = telemetry.MockTelemetryBackend()
+    telemetry.TelemetryRegistry.register_backend("/", mock)
+
+    def logged(name, controller):
+        mock.clear()
+        telemetry.log(name, controller)
+        return {a.path.removeprefix(f"/{name}/"): a.value for a in mock.get_actions() if not a.path.endswith("/.type")}
+
+    try:
+        real = logged("Real", wpilib.DualSenseController(0))
+        assert {"LeftX", "Cross"} <= real.keys()
+        pretend = PretendController()
+        for i, button in enumerate(BUTTONS):
+            pretend.seconds = (i + 0.5) * PRESS_S
+            values = logged("Pretend", pretend)
+            assert values.keys() == real.keys()
+            assert {k: type(v) for k, v in values.items()} == {k: type(v) for k, v in real.items()}
+            assert [k for k, v in values.items() if v is True] == [button]
+        assert telemetry.get_table("Pretend").get_type() == telemetry.get_table("Real").get_type() == "HID:DualSense"
+    finally:
+        telemetry.TelemetryRegistry.reset()
