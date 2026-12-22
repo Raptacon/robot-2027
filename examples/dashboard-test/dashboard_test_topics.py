@@ -92,8 +92,8 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   which the simulator doesn't have: :meth:`DashboardTestTopics.alerts` lists
   them for robot.py's pretend one (``fake_systemcore_alerts.py``).
 - Units: ``BatteryVoltage`` (``V``), ``IntakeExtensionIn`` (``in``) and
-  ``Sine`` (``m``) carry a ``unit`` topic property, as ``telemetry.log_unit``
-  sets, for dashboards that show it.
+  ``Sine`` (``m``) carry a ``unit`` topic property, set by hand on plain
+  topics as ``telemetry.log_unit`` sets it, for dashboards that show it.
 - ``Setpoint`` (double): published once as 0.0 and never overwritten, for a
   dashboard's Number Slider to change; the robot logs changes.
 - ``SetpointEcho`` (double): set every loop to the ``Setpoint`` value the
@@ -112,6 +112,10 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
     (while the intake is out), and ``Scheduler`` (the ``CommandScheduler``:
     the running commands' ids and names). Both commands run while disabled,
     so a dashboard shows them change without enabling.
+  - ``LiftHeight`` (``m``), ``ShooterSpeed`` (``rpm``) and ``ArmAngle``
+    (``deg``), logged with ``telemetry.log_unit``, which gives each topic its
+    ``unit`` property: the Lift's elevator and arm, and a shooter spinning
+    between 2000 and 4000 rpm every 6 s.
 - ``Seconds`` (int), ``Sine`` (double) and ``ModeName`` (string, the name of
   ``CyclingMode``'s mode): plain values for a Text Display.
 
@@ -199,6 +203,9 @@ ALERT_ON_S = 3.0
 SAG_ALERT_V = 11.5
 """The pretend CTRE fault is on while the scripted battery is below this (V)."""
 INTAKE_RUN_S = 2.0
+SHOOTER_RPM = (2000.0, 4000.0)
+"""The pretend shooter's slowest and fastest speeds (rpm)."""
+SHOOTER_CYCLE_S = 6.0
 LIFT_PID_GAINS = (4.0, 0.0, 0.2)
 """The lift PIDController's P, I and D, for show (it moves a pretend elevator)."""
 MANUAL_DEFAULT = "Medium"
@@ -428,6 +435,15 @@ class DashboardTestTopics:
         self.arm.set_angle(60.0 * math.sin(now_s * 1.1))
         telemetry.log("DashTest/Lift", self.lift)
         self._log_wpilib_objects(p, out)
+        self._log_with_units(now_s)
+
+    def _log_with_units(self, now_s: float) -> None:
+        """Log numbers with their units, as ``telemetry.log_unit`` does for robot code in 2027."""
+        telemetry.log_unit("DashTest/LiftHeight", self.elevator.get_length(), "m")
+        telemetry.log_unit("DashTest/ArmAngle", self.arm.get_angle(), "deg")
+        slow, fast = SHOOTER_RPM
+        spin = 0.5 - 0.5 * math.cos(2 * math.pi * now_s / SHOOTER_CYCLE_S)
+        telemetry.log_unit("DashTest/ShooterSpeed", slow + (fast - slow) * spin, "rpm")
 
     def _log_wpilib_objects(self, robot: Pose2d, intake_out: bool) -> None:
         """Move and log the Field2d, PIDController, Xbox controller and commands."""

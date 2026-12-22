@@ -93,3 +93,31 @@ def test_some_values_carry_their_unit():
         assert [group for group, _, _ in topics.alerts()] == ["Alerts", "Alerts", "Alerts", "CTRE"]
     finally:
         ntcore.NetworkTableInstance.destroy(inst)
+
+
+def test_telemetry_values_carry_their_unit():
+    """telemetry.log_unit gives each topic its unit property, as dashboards read it."""
+    import ntcore
+    import telemetry
+    from telemetry.mock_backend import SetPropertyValue
+
+    mock = telemetry.MockTelemetryBackend()
+    telemetry.TelemetryRegistry.register_backend("/", mock)
+    inst = ntcore.NetworkTableInstance.create()
+    try:
+        DashboardTestTopics(inst).periodic(1.5)
+        units = {
+            action.path: action.value.value
+            for action in mock.get_actions()
+            if isinstance(action.value, SetPropertyValue) and action.value.key == "unit"
+        }
+        assert units == {
+            "/DashTest/LiftHeight": '"m"',
+            "/DashTest/ArmAngle": '"deg"',
+            "/DashTest/ShooterSpeed": '"rpm"',
+        }
+        assert 2000.0 <= mock.get_last_action("/DashTest/ShooterSpeed").value <= 4000.0
+        assert 0.4 <= mock.get_last_action("/DashTest/LiftHeight").value <= 1.2
+    finally:
+        telemetry.TelemetryRegistry.reset()
+        ntcore.NetworkTableInstance.destroy(inst)
