@@ -106,10 +106,11 @@ def test_telemetry_values_carry_their_unit():
     inst = ntcore.NetworkTableInstance.create()
     try:
         DashboardTestTopics(inst).periodic(1.5)
+        # WPILib gives a ProfiledPIDController's goal an empty unit ('""'), so those are left out.
         units = {
             action.path: action.value.value
             for action in mock.get_actions()
-            if isinstance(action.value, SetPropertyValue) and action.value.key == "unit"
+            if isinstance(action.value, SetPropertyValue) and action.value.key == "unit" and action.value.value != '""'
         }
         assert units == {
             "/DashTest/LiftHeight": '"m"',
@@ -176,4 +177,42 @@ def test_a_dashboard_cancels_and_starts_commands():
         tunables.TunableRegistry.reset()
         scheduler.cancel_all()
         scheduler.unregister_all_subsystems()
+        ntcore.NetworkTableInstance.destroy(inst)
+
+
+def test_a_dashboard_changes_gains_and_the_turrets_goal():
+    """Writes under /Tunables/ reach the PID controllers, and no gain sends them past their limits."""
+    import ntcore
+    import tunables
+    import wpilib
+
+    inst = ntcore.NetworkTableInstance.create()
+    root = "/Tunables/DashTest/"
+    tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(inst, "/Tunables"))
+    seconds = 0.0
+
+    def loops(topics, count):
+        nonlocal seconds
+        for _ in range(count):
+            inst.flush_local()
+            tunables.TunableRegistry.update()
+            topics.periodic(seconds)
+            seconds += 0.02
+
+    try:
+        topics = DashboardTestTopics(inst)
+        loops(topics, 1)
+        lift_p = inst.get_double_topic(root + "LiftPID/p").publish()
+        goal = inst.get_double_topic(root + "TurretPID/goal").publish()
+        lift_p.set(7.5)
+        goal.set(1.5)
+        loops(topics, 200)
+        assert topics.lift_pid.get_p() == 7.5
+        assert abs(topics.turret_angle - 1.5) < 0.05
+
+        lift_p.set(1e6)
+        loops(topics, 50)
+        assert 0.0 <= topics.lift_height <= 2.0
+    finally:
+        tunables.TunableRegistry.reset()
         ntcore.NetworkTableInstance.destroy(inst)
