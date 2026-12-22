@@ -109,6 +109,8 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
     ``goal``, which only a dashboard changes.
   - ``Driver`` (an ``XboxController`` on port 0, ``.type`` ``HID:Xbox``): its
     buttons and axes, moved by the sim GUI's joysticks.
+  - ``CoDriver``: a pretend DualSense (:mod:`pretend_controller`) that moves
+    its own sticks and presses its own buttons, one every half second.
   - ``Intake`` (a commands2 ``Subsystem``, which can only be logged): the
     command using it and its default command, ``IntakeIdle``.
   - ``LiftHeight`` (``m``), ``ShooterSpeed`` (``rpm``) and ``ArmAngle``
@@ -164,6 +166,8 @@ from wpimath import (
     Translation3d,
 )
 from wpiutil import Alert, Color8Bit
+
+from pretend_controller import PretendController
 
 PREFIX = "/DashTest/"
 SPEEDS_LAG_S = 0.3
@@ -374,6 +378,7 @@ class DashboardTestTopics:
         tunables.publish("DashTest/LiftPID", self.lift_pid)
         tunables.publish("DashTest/TurretPID", self.turret_pid)
         self.driver = wpilib.XboxController(0)
+        self.co_driver = PretendController()
         self.intake = commands2.Subsystem()
         self.intake.set_name("Intake")
         self.intake_idle = (
@@ -465,6 +470,7 @@ class DashboardTestTopics:
         self.elevator.set_length(0.8 + 0.4 * math.sin(now_s * 0.7))
         self.arm.set_angle(60.0 * math.sin(now_s * 1.1))
         telemetry.log("DashTest/Lift", self.lift)
+        self.co_driver.seconds = now_s
         self._log_wpilib_objects(p, out)
         self._log_with_units(now_s)
 
@@ -494,6 +500,7 @@ class DashboardTestTopics:
         telemetry.log("DashTest/TurretPID", self.turret_pid)
 
         telemetry.log("DashTest/Driver", self.driver)
+        telemetry.log("DashTest/CoDriver", self.co_driver)
 
         if intake_out and not self._was_out:
             self.scheduler.schedule(self.intake_run)
