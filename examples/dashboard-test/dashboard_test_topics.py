@@ -107,15 +107,19 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
     setpoint, with gains, setpoint, measurement and error.
   - ``Driver`` (an ``XboxController`` on port 0, ``.type`` ``HID:Xbox``): its
     buttons and axes, moved by the sim GUI's joysticks.
-  - ``Intake`` (a commands2 ``Subsystem``), its default command
-    ``IntakeIdle`` and ``IntakeRun``, a command that runs for 2 s of every 4
-    (while the intake is out), and ``Scheduler`` (the ``CommandScheduler``:
-    the running commands' ids and names). Both commands run while disabled,
-    so a dashboard shows them change without enabling.
+  - ``Intake`` (a commands2 ``Subsystem``, which can only be logged): the
+    command using it and its default command, ``IntakeIdle``.
   - ``LiftHeight`` (``m``), ``ShooterSpeed`` (``rpm``) and ``ArmAngle``
     (``deg``), logged with ``telemetry.log_unit``, which gives each topic its
     ``unit`` property: the Lift's elevator and arm, and a shooter spinning
     between 2000 and 4000 rpm every 6 s.
+- Under ``/Tunables/DashTest/`` (published once with ``tunables.publish``, so
+  the robot reads what a dashboard writes): ``IntakeIdle`` and ``IntakeRun``,
+  a command that runs for 2 s of every 4 (while the intake is out), and
+  ``Scheduler`` (the ``CommandScheduler``: the running commands' ids and
+  names). Writing a command's ``running`` starts or cancels it, and writing
+  ids to the scheduler's ``Cancel`` cancels those commands. Both commands run
+  while disabled, so a dashboard shows them change without enabling.
 - ``Seconds`` (int), ``Sine`` (double) and ``ModeName`` (string, the name of
   ``CyclingMode``'s mode): plain values for a Text Display.
 
@@ -360,6 +364,10 @@ class DashboardTestTopics:
             .with_name("IntakeRun")
         )
         self.scheduler = commands2.CommandScheduler.get_instance()
+        # Tunables, not telemetry, so a dashboard can start and cancel them.
+        tunables.publish("DashTest/IntakeRun", self.intake_run)
+        tunables.publish("DashTest/IntakeIdle", self.intake_idle)
+        tunables.publish("DashTest/Scheduler", self.scheduler)
         self._was_out = False
 
     def alerts(self) -> list[tuple[str, str, Alert]]:
@@ -446,7 +454,7 @@ class DashboardTestTopics:
         telemetry.log_unit("DashTest/ShooterSpeed", slow + (fast - slow) * spin, "rpm")
 
     def _log_wpilib_objects(self, robot: Pose2d, intake_out: bool) -> None:
-        """Move and log the Field2d, PIDController, Xbox controller and commands."""
+        """Move and log the Field2d, PIDController, Xbox controller and subsystem, and run its command."""
         self.field.set_robot_pose(robot)
         self.field.get_object("Fleet").set_poses(self.fleet_poses)
         telemetry.log("DashTest/Field", self.field)
@@ -463,9 +471,6 @@ class DashboardTestTopics:
             self.scheduler.schedule(self.intake_run)
         self._was_out = intake_out
         telemetry.log("DashTest/Intake", self.intake)
-        telemetry.log("DashTest/IntakeRun", self.intake_run)
-        telemetry.log("DashTest/IntakeIdle", self.intake_idle)
-        telemetry.log("DashTest/Scheduler", self.scheduler)
 
     @staticmethod
     def _with_unit(topic: ntcore.DoubleTopic, unit: str) -> ntcore.DoublePublisher:

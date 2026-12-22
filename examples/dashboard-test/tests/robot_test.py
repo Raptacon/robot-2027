@@ -121,3 +121,59 @@ def test_telemetry_values_carry_their_unit():
     finally:
         telemetry.TelemetryRegistry.reset()
         ntcore.NetworkTableInstance.destroy(inst)
+
+
+def test_a_dashboard_cancels_and_starts_commands():
+    """Writes under /Tunables/ reach the commands and the scheduler, as a dashboard's clicks do."""
+    import commands2
+    import ntcore
+    import tunables
+    import wpilib
+
+    inst = ntcore.NetworkTableInstance.create()
+    root = "/Tunables/DashTest/"
+    tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(inst, "/Tunables"))
+    scheduler = commands2.CommandScheduler.get_instance()
+    # The scheduler is shared: earlier tests' commands, of the same names, may still be on it.
+    scheduler.cancel_all()
+    scheduler.unregister_all_subsystems()
+
+    def loop():
+        inst.flush_local()
+        tunables.TunableRegistry.update()
+        scheduler.run()
+        tunables.TunableRegistry.update()
+        inst.flush_local()
+
+    try:
+        topics = DashboardTestTopics(inst)
+        running = inst.get_boolean_topic(root + "IntakeRun/running").get_entry(False)
+        names = inst.get_string_array_topic(root + "Scheduler/Names").subscribe([])
+        ids = inst.get_integer_array_topic(root + "Scheduler/Ids").subscribe([])
+        cancel = inst.get_integer_array_topic(root + "Scheduler/Cancel").publish()
+        loop()
+        assert topics.intake_idle.is_scheduled()
+
+        running.set(True)
+        loop()
+        assert topics.intake_run.is_scheduled()
+
+        running.set(False)
+        loop()
+        loop()
+        assert not topics.intake_run.is_scheduled()
+        assert topics.intake_idle.is_scheduled(), "back to the default command"
+
+        scheduler.schedule(topics.intake_run)
+        loop()
+        assert names.get() == ["IntakeRun"]
+        cancel.set([ids.get()[names.get().index("IntakeRun")]])
+        loop()
+        loop()
+        assert not topics.intake_run.is_scheduled()
+        assert topics.intake_idle.is_scheduled(), "back to the default command"
+    finally:
+        tunables.TunableRegistry.reset()
+        scheduler.cancel_all()
+        scheduler.unregister_all_subsystems()
+        ntcore.NetworkTableInstance.destroy(inst)
