@@ -105,6 +105,8 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
     its ``Fleet`` object is ``Fleet``'s three robots, each a ``struct:Pose2d[]``.
   - ``LiftPID`` (a ``PIDController``): an elevator following the Lift's
     setpoint, with gains, setpoint, measurement and error.
+  - ``TurretPID`` (a ``ProfiledPIDController``): a turret (rad) turning to its
+    ``goal``, which only a dashboard changes.
   - ``Driver`` (an ``XboxController`` on port 0, ``.type`` ``HID:Xbox``): its
     buttons and axes, moved by the sim GUI's joysticks.
   - ``Intake`` (a commands2 ``Subsystem``, which can only be logged): the
@@ -120,6 +122,9 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   names). Writing a command's ``running`` starts or cancels it, and writing
   ids to the scheduler's ``Cancel`` cancels those commands. Both commands run
   while disabled, so a dashboard shows them change without enabling.
+  ``LiftPID`` and ``TurretPID`` are here too, by the names they're logged with,
+  so a dashboard can change their gains (and the turret's goal, up to
+  3 rad either way; the lift's setpoint follows the Lift).
 - ``Seconds`` (int), ``Sine`` (double) and ``ModeName`` (string, the name of
   ``CyclingMode``'s mode): plain values for a Text Display.
 
@@ -147,6 +152,8 @@ import tunables
 import wpilib
 from wpimath import (
     PIDController,
+    ProfiledPIDController,
+    TrapezoidProfile,
     ChassisVelocities,
     Pose2d,
     Pose3d,
@@ -212,9 +219,19 @@ SHOOTER_RPM = (2000.0, 4000.0)
 SHOOTER_CYCLE_S = 6.0
 LIFT_PID_GAINS = (4.0, 0.0, 0.2)
 """The lift PIDController's P, I and D, for show (it moves a pretend elevator)."""
+LIFT_LIMITS_M = (0.0, 2.0)
+"""How far the pretend elevator can go, whatever gains a dashboard sets."""
+TURRET_PID_GAINS = (6.0, 0.0, 0.1)
+TURRET_LIMIT_RAD = 3.0
+"""How far the pretend turret can turn either way."""
 MANUAL_DEFAULT = "Medium"
 CTRE_FAULT = 'TalonFX 3 ("rio") Fault_Undervoltage'
 """A pretend Phoenix 6 fault's name, in SystemCore's ``<Device> <id> ("<bus>") <Kind>`` form."""
+
+
+def _move(position: float, speed: float, low: float, high: float) -> float:
+    """Where something at ``position`` is one 20 ms loop later, kept from ``low`` to ``high``."""
+    return min(max(position + speed * 0.02, low), high)
 
 
 def pack_mode(mode: int, health: int, elapsed_s: float) -> bytes:
@@ -350,6 +367,12 @@ class DashboardTestTopics:
         self.field = wpilib.Field2d()
         self.lift_pid = PIDController(*LIFT_PID_GAINS)
         self.lift_height = 0.8
+        # At most 2 rad/s and 4 rad/s^2.
+        self.turret_pid = ProfiledPIDController(*TURRET_PID_GAINS, TrapezoidProfile.Constraints(2.0, 4.0))
+        self.turret_angle = 0.0
+        # Tunables too, by the names they're logged with, so a dashboard can change their gains.
+        tunables.publish("DashTest/LiftPID", self.lift_pid)
+        tunables.publish("DashTest/TurretPID", self.turret_pid)
         self.driver = wpilib.XboxController(0)
         self.intake = commands2.Subsystem()
         self.intake.set_name("Intake")
@@ -462,8 +485,13 @@ class DashboardTestTopics:
         # A pretend elevator: the PID's output is its speed (m/s) toward the Lift's height,
         # for one 20 ms loop.
         speed = self.lift_pid.calculate(self.lift_height, self.elevator.get_length())
-        self.lift_height += speed * 0.02
+        self.lift_height = _move(self.lift_height, speed, *LIFT_LIMITS_M)
         telemetry.log("DashTest/LiftPID", self.lift_pid)
+
+        # A pretend turret, the same way, to the goal a dashboard set.
+        speed = self.turret_pid.calculate(self.turret_angle)
+        self.turret_angle = _move(self.turret_angle, speed, -TURRET_LIMIT_RAD, TURRET_LIMIT_RAD)
+        telemetry.log("DashTest/TurretPID", self.turret_pid)
 
         telemetry.log("DashTest/Driver", self.driver)
 
