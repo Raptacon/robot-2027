@@ -81,6 +81,9 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   The robot steps it to the next of ``IntakeModeOptions`` (string[],
   published once) every 5 s, from whatever it is now, so a dashboard's
   change is picked up and carried on from; the robot logs each change.
+- ``ShowCameras`` and ``SendNotification`` (boolean): set either to true to
+  have the robot ask the dashboard for a tab, or send it a message, through
+  Elastic's topics (:mod:`elastic_requests`); the robot sets it back.
 - ``CameraView`` (string): the camera view robot code wants a dashboard to
   show, a new one every 8 s: ``Front``, ``Front small``, ``Back``, ``Off``.
   What each means is up to the dashboard's own list of views.
@@ -177,6 +180,7 @@ from wpimath import (
 )
 from wpiutil import Alert, Color8Bit
 
+from elastic_requests import ElasticRequests
 from pretend_controller import PretendController
 
 PREFIX = "/DashTest/"
@@ -314,6 +318,7 @@ class DashboardTestTopics:
         self.selected_sub = selected.subscribe("struct:" + MODE_STRUCT, b"")
         self._last_selected: bytes | None = None
 
+        self.elastic = ElasticRequests(inst, PREFIX)
         toggle = inst.get_boolean_topic(PREFIX + "Toggle")
         self.toggle_pub = toggle.publish()
         self.toggle_pub.set_default(False)
@@ -473,6 +478,7 @@ class DashboardTestTopics:
         self.sine.set(math.sin(now_s))
 
         self._log_selected_changes()
+        self.elastic.periodic(now_s)
         self._echo_toggle()
         self._echo_setpoint()
         self._log_choices()
