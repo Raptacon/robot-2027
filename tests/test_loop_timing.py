@@ -56,3 +56,22 @@ class TestLoopTimerPublish:
         wpilib.simulation.step_timing(0.1)
         self._cycle(timer, 0.010)
         assert abs(_last_ms(backend) - 10.0) < 0.5
+
+    def test_alerts_only_near_the_budget_in_ten_percent_steps(self):
+        timer = LoopTimer(budget_sec=0.020)
+        timer.add_channel("userCode")
+        warning, error = timer._alert_warning, timer._alert_error
+
+        self._cycle(timer, 0.010)  # 50%: nothing to say
+        assert not warning.get() and not error.get()
+
+        self._cycle(timer, 0.0165)  # 82.5%
+        assert warning.get() and not error.get()
+        text = warning.get_text()
+        assert text == "Frame Timing: 80%+ of the loop - possible overrun"
+        self._cycle(timer, 0.0175)  # 87.5%: the same step, so the same text
+        assert warning.get_text() == text
+
+        self._cycle(timer, 0.0245)  # 122.5%
+        assert error.get() and not warning.get()
+        assert error.get_text() == "Frame Timing: OVERRUN, 120%+ of the loop"

@@ -16,7 +16,7 @@ import math
 import telemetry
 import wpilib
 
-from utils.alerts import error_alert, info_alert, warning_alert
+from utils.alerts import error_alert, warning_alert
 
 
 class LoopTimingStats:
@@ -108,7 +108,7 @@ class LoopTimer:
         self._starts: dict[str, float] = {}
         self._table = telemetry.get_table("FrameTiming")
         self._channel_tables: dict[str, telemetry.TelemetryTable] = {}
-        self._alert_info = info_alert("Frame Timing", "frame_timing_info")
+        # No info alert: the budget use is logged as FrameTiming/totalBudgetPct.
         self._alert_warning = warning_alert("Frame Timing", "frame_timing_warning")
         self._alert_error = error_alert("Frame Timing", "frame_timing_error")
 
@@ -141,21 +141,19 @@ class LoopTimer:
             self._last_publish = now
             self._publish_nt(total_ms, total_pct)
 
-        # Alert based on budget usage
+        # Alert based on budget usage. The text names the use in 10% steps, so
+        # it changes (and is sent again) when the step does, not every loop.
         overrun = total_pct >= 100.0
         warning = total_pct >= 80.0 and not overrun
-        info = not warning and not overrun
+        step = int(total_pct // 10 * 10)
 
         self._alert_error.set(overrun)
         self._alert_warning.set(warning)
-        self._alert_info.set(info)
 
         if overrun:
-            self._alert_error.set_text(f"Frame Timing: OVERRUN {total_pct:.0f}% ({total_ms:.1f}ms)")
+            self._alert_error.set_text(f"Frame Timing: OVERRUN, {step}%+ of the loop")
         elif warning:
-            self._alert_warning.set_text(f"Frame Timing: {total_pct:.0f}% - possible overrun")
-        else:
-            self._alert_info.set_text(f"Frame Timing: {total_pct:.0f}%")
+            self._alert_warning.set_text(f"Frame Timing: {step}%+ of the loop - possible overrun")
 
     def _publish_nt(self, total_ms: float, total_pct: float):
         for name, stats in self._channels.items():
