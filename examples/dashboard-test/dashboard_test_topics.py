@@ -130,7 +130,8 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
 - Under ``/CameraPublisher/``: ``Front Camera`` and ``Back Camera``, two
   pretend cameras on the robot at ``OrbitPose``, streamed as a real robot's
   camera server does (:mod:`sim_cameras`; ``images/front-camera.jpg`` is a
-  picture from one). Not made here: robot.py starts them.
+  picture from one). ``Front Camera (WebRTC)`` is the front one again, as
+  H.264 video over WebRTC (:mod:`sim_webrtc`). Not made here: robot.py starts them.
 - ``Seconds`` (int), ``Sine`` (double) and ``ModeName`` (string, the name of
   ``CyclingMode``'s mode): plain values for a Text Display.
 

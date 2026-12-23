@@ -10,3 +10,5 @@ robotpy[all]==2027.1.0b1
 robotpy-cscore==2027.1.0b1
 moderngl>=5.12
 numpy
+# The WebRTC camera (sim_webrtc.py).
+aiortc>=1.18
