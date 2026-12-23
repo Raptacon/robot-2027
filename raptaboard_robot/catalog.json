@@ -1,0 +1,860 @@
+{
+ "raptaboard": "0.6.0",
+ "common_settings": [
+  "topic",
+  "data_type",
+  "struct_meta",
+  "period",
+  "title_font_family",
+  "title_font_size",
+  "title_color",
+  "title_bold",
+  "title_italic",
+  "title_place",
+  "border_rules",
+  "border_default",
+  "background_rules",
+  "background_default",
+  "tint_rules",
+  "tint_default",
+  "pinned",
+  "may_overlap",
+  "z",
+  "use_shared",
+  "hidden"
+ ],
+ "widgets": [
+  {
+   "name": "Boolean Box",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "boolean"
+   ],
+   "table_types": [],
+   "settings": [
+    "false_color",
+    "false_icon",
+    "false_image",
+    "false_image_tint",
+    "false_text",
+    "false_text_color",
+    "font_bold",
+    "font_family",
+    "font_italic",
+    "font_size",
+    "show_text",
+    "text_backing",
+    "true_color",
+    "true_icon",
+    "true_image",
+    "true_image_tint",
+    "true_text",
+    "true_text_color"
+   ]
+  },
+  {
+   "name": "Toggle Switch",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "boolean"
+   ],
+   "table_types": [],
+   "settings": []
+  },
+  {
+   "name": "Toggle Button",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "boolean"
+   ],
+   "table_types": [],
+   "settings": []
+  },
+  {
+   "name": "Text Display",
+   "also": [
+    "Text View",
+    "Large Text Display"
+   ],
+   "needs_topic": true,
+   "topic_types": [
+    "boolean",
+    "int",
+    "float",
+    "double",
+    "string",
+    "boolean[]",
+    "int[]",
+    "float[]",
+    "double[]",
+    "string[]"
+   ],
+   "table_types": [],
+   "settings": [
+    "color_above",
+    "color_below",
+    "color_by",
+    "convert",
+    "decimal_places",
+    "editable",
+    "enum_display",
+    "fit_text",
+    "font_bold",
+    "font_color",
+    "font_family",
+    "font_italic",
+    "font_size",
+    "high_color",
+    "int_digits",
+    "int_format",
+    "low_color",
+    "mid_color",
+    "show_stats",
+    "show_unit",
+    "stats_window",
+    "unit"
+   ]
+  },
+  {
+   "name": "Number Bar",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "float",
+    "double"
+   ],
+   "table_types": [],
+   "settings": [
+    "autoscale",
+    "autoscale_keep_range",
+    "color_above",
+    "color_below",
+    "color_by",
+    "convert",
+    "divisions",
+    "fill_color",
+    "gradient",
+    "high_color",
+    "inverted",
+    "low_color",
+    "max_value",
+    "mid_color",
+    "mid_value",
+    "min_value",
+    "orientation",
+    "show_labels",
+    "show_stats",
+    "show_unit",
+    "show_value",
+    "stats_window",
+    "thickness",
+    "unit"
+   ]
+  },
+  {
+   "name": "Number Slider",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "float",
+    "double"
+   ],
+   "table_types": [],
+   "settings": [
+    "convert",
+    "divisions",
+    "max_value",
+    "min_value",
+    "publish_all",
+    "show_labels",
+    "show_unit",
+    "show_value",
+    "step",
+    "unit"
+   ]
+  },
+  {
+   "name": "Voltage View",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "float",
+    "double"
+   ],
+   "table_types": [],
+   "settings": [
+    "autoscale",
+    "autoscale_keep_range",
+    "color_above",
+    "color_below",
+    "color_by",
+    "convert",
+    "divisions",
+    "fill_color",
+    "gradient",
+    "high_color",
+    "inverted",
+    "low_color",
+    "max_value",
+    "mid_color",
+    "mid_value",
+    "min_value",
+    "orientation",
+    "show_labels",
+    "show_stats",
+    "show_unit",
+    "show_value",
+    "stats_window",
+    "thickness",
+    "unit"
+   ]
+  },
+  {
+   "name": "Battery",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "float",
+    "double"
+   ],
+   "table_types": [],
+   "settings": [
+    "low_below",
+    "max_value",
+    "min_value",
+    "warn_below"
+   ]
+  },
+  {
+   "name": "Radial Gauge",
+   "also": [
+    "Simple Dial"
+   ],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "float",
+    "double"
+   ],
+   "table_types": [],
+   "settings": [
+    "autoscale",
+    "autoscale_keep_range",
+    "color_above",
+    "color_below",
+    "color_by",
+    "convert",
+    "end_angle",
+    "fill_color",
+    "gradient",
+    "high_color",
+    "low_color",
+    "max_value",
+    "mid_color",
+    "mid_value",
+    "min_value",
+    "number_of_labels",
+    "show_labels",
+    "show_pointer",
+    "show_stats",
+    "show_ticks",
+    "show_unit",
+    "show_value",
+    "start_angle",
+    "stats_window",
+    "thickness",
+    "unit",
+    "wrap_value"
+   ]
+  },
+  {
+   "name": "Match Time",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "float",
+    "double"
+   ],
+   "table_types": [],
+   "settings": [
+    "red_start_time",
+    "time_display_mode",
+    "yellow_start_time"
+   ]
+  },
+  {
+   "name": "Single Color View",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "string"
+   ],
+   "table_types": [],
+   "settings": []
+  },
+  {
+   "name": "Multi Color View",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "string[]"
+   ],
+   "table_types": [],
+   "settings": []
+  },
+  {
+   "name": "Dropdown Chooser",
+   "also": [
+    "ComboBox Chooser",
+    "Selectable",
+    "String Chooser"
+   ],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "String Chooser",
+    "Selectable"
+   ],
+   "settings": [
+    "editable",
+    "font_size",
+    "sort_options"
+   ]
+  },
+  {
+   "name": "Split Button Chooser",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "String Chooser",
+    "Selectable"
+   ],
+   "settings": [
+    "editable",
+    "font_size"
+   ]
+  },
+  {
+   "name": "Enum Dropdown",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "string"
+   ],
+   "table_types": [
+    "String Chooser",
+    "Selectable"
+   ],
+   "settings": [
+    "editable",
+    "enum_source",
+    "enum_values",
+    "font_size",
+    "options_topic"
+   ]
+  },
+  {
+   "name": "Enum Toggle",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "string"
+   ],
+   "table_types": [
+    "String Chooser",
+    "Selectable"
+   ],
+   "settings": [
+    "editable",
+    "enum_source",
+    "enum_values",
+    "font_size",
+    "options_topic",
+    "switches_between"
+   ]
+  },
+  {
+   "name": "Alerts",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "Alerts"
+   ],
+   "settings": [
+    "all_groups",
+    "min_level",
+    "pulse",
+    "pulse_seconds",
+    "show_text",
+    "sound",
+    "text_position",
+    "tone"
+   ]
+  },
+  {
+   "name": "Driver Station",
+   "also": [
+    "FMSInfo",
+    "DSInfo",
+    "DriverStation"
+   ],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "DriverStation",
+    "FMSInfo"
+   ],
+   "settings": [
+    "show_alliance",
+    "show_connections",
+    "show_event",
+    "show_game_data",
+    "show_icon",
+    "show_match",
+    "show_op_mode",
+    "show_replay",
+    "show_state",
+    "show_station",
+    "sound_autonomous",
+    "sound_disabled",
+    "sound_ds_lost",
+    "sound_estop",
+    "sound_fms_lost",
+    "sound_robot_connected",
+    "sound_robot_lost",
+    "sound_teleop",
+    "sound_test",
+    "volume"
+   ]
+  },
+  {
+   "name": "Command",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "Command"
+   ],
+   "settings": [
+    "allow_control",
+    "command_label",
+    "icon",
+    "icon_tint",
+    "show_name"
+   ]
+  },
+  {
+   "name": "Subsystem",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "Subsystem"
+   ],
+   "settings": [
+    "allow_control"
+   ]
+  },
+  {
+   "name": "Scheduler",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "Scheduler"
+   ],
+   "settings": []
+  },
+  {
+   "name": "PIDController",
+   "also": [
+    "PID Controller",
+    "ProfiledPIDController"
+   ],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "PIDController",
+    "ProfiledPIDController"
+   ],
+   "settings": [
+    "allow_control",
+    "show_graph",
+    "time_displayed"
+   ]
+  },
+  {
+   "name": "Controller",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "HID:Xbox",
+    "HID:Gamepad",
+    "HID:DualSense",
+    "HID:DualSenseEdge",
+    "HID:DualShock4",
+    "HID:GameCube",
+    "HID:LogitechF310",
+    "HID:Steam",
+    "HID:Switch2GC",
+    "HID:Switch2Pro",
+    "HID:SwitchN64",
+    "HID:SwitchPro"
+   ],
+   "settings": []
+  },
+  {
+   "name": "Camera Stream",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "Camera Stream"
+   ],
+   "settings": [
+    "compression",
+    "fps",
+    "low_fps",
+    "resolution",
+    "rotation_turns",
+    "show_rate",
+    "stream_type",
+    "tap_low_rate",
+    "view_name",
+    "view_topic",
+    "views"
+   ]
+  },
+  {
+   "name": "Graph",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "boolean",
+    "int",
+    "float",
+    "double"
+   ],
+   "table_types": [],
+   "settings": [
+    "color",
+    "convert",
+    "history_kept",
+    "line_width",
+    "max_value",
+    "min_value",
+    "series",
+    "show_hover",
+    "show_legend",
+    "show_pause",
+    "show_stats",
+    "show_unit",
+    "time_displayed",
+    "unit"
+   ]
+  },
+  {
+   "name": "X/Y Graph",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "boolean",
+    "int",
+    "float",
+    "double",
+    "struct:Pose2d",
+    "struct:Pose3d",
+    "struct:Translation2d",
+    "struct:Translation3d",
+    "struct:Rotation2d",
+    "struct:ChassisSpeeds"
+   ],
+   "table_types": [],
+   "settings": [
+    "line_width",
+    "pairs",
+    "same_scale",
+    "show_hover",
+    "show_legend",
+    "show_pause",
+    "trail_time",
+    "x_max",
+    "x_min",
+    "y_max",
+    "y_min"
+   ]
+  },
+  {
+   "name": "Polar Graph",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "boolean",
+    "int",
+    "float",
+    "double",
+    "struct:Rotation2d"
+   ],
+   "table_types": [],
+   "settings": [
+    "angle_unit",
+    "clockwise",
+    "line_width",
+    "max_distance",
+    "pairs",
+    "show_hover",
+    "show_legend",
+    "show_pause",
+    "trail_time",
+    "zero_at"
+   ]
+  },
+  {
+   "name": "Field",
+   "also": [
+    "Field2d"
+   ],
+   "needs_topic": true,
+   "topic_types": [
+    "struct:Pose2d",
+    "struct:Pose2d[]",
+    "struct:Pose3d",
+    "struct:Pose3d[]"
+   ],
+   "table_types": [
+    "Field2d"
+   ],
+   "settings": [
+    "attachments",
+    "click_target",
+    "field",
+    "field_game",
+    "field_rotation",
+    "layers",
+    "origin",
+    "robot_color",
+    "robot_length",
+    "robot_width",
+    "show_other_objects",
+    "show_tags",
+    "show_trajectories",
+    "target_topic"
+   ]
+  },
+  {
+   "name": "Gyro",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "int",
+    "float",
+    "double",
+    "struct:Rotation2d",
+    "struct:Rotation3d"
+   ],
+   "table_types": [
+    "Gyro"
+   ],
+   "settings": [
+    "counter_clockwise_positive"
+   ]
+  },
+  {
+   "name": "SwerveDrive",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "struct:SwerveModuleState[]",
+    "struct:SwerveModuleVelocity[]"
+   ],
+   "table_types": [
+    "SwerveDrive"
+   ],
+   "settings": [
+    "heading_topic",
+    "max_speed",
+    "max_spin",
+    "rotation_unit",
+    "setpoint_topic",
+    "show_robot_rotation",
+    "speeds_setpoint_topic",
+    "speeds_topic"
+   ]
+  },
+  {
+   "name": "Chassis Speeds",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "struct:Translation2d",
+    "struct:ChassisSpeeds",
+    "struct:ChassisVelocities"
+   ],
+   "table_types": [],
+   "settings": [
+    "heading_topic",
+    "max_speed",
+    "max_spin",
+    "setpoint_topic"
+   ]
+  },
+  {
+   "name": "3D Pose",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "struct:Pose2d",
+    "struct:Pose3d",
+    "struct:Transform3d",
+    "struct:Rotation3d",
+    "struct:Quaternion"
+   ],
+   "table_types": [],
+   "settings": []
+  },
+  {
+   "name": "Mechanism2d",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [],
+   "table_types": [
+    "Mechanism2d"
+   ],
+   "settings": [
+    "fit"
+   ]
+  },
+  {
+   "name": "Label",
+   "also": [],
+   "needs_topic": false,
+   "topic_types": [],
+   "table_types": [],
+   "settings": [
+    "background_color",
+    "fit_text",
+    "font_bold",
+    "font_color",
+    "font_family",
+    "font_italic",
+    "font_size",
+    "icon",
+    "icon_tint"
+   ]
+  },
+  {
+   "name": "Struct",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "struct:Pose2d",
+    "struct:Pose2d[]",
+    "struct:Pose3d",
+    "struct:Pose3d[]",
+    "struct:Transform2d",
+    "struct:Transform3d",
+    "struct:Translation2d",
+    "struct:Translation2d[]",
+    "struct:Translation3d",
+    "struct:Translation3d[]",
+    "struct:Rotation2d",
+    "struct:Rotation3d",
+    "struct:Quaternion",
+    "struct:ChassisSpeeds",
+    "struct:ChassisVelocities",
+    "struct:SwerveModuleState[]",
+    "struct:SwerveModuleVelocity[]",
+    "struct:SwerveModulePosition[]",
+    "struct:*"
+   ],
+   "table_types": [],
+   "settings": [
+    "font_bold",
+    "font_color",
+    "font_family",
+    "font_italic",
+    "font_size"
+   ]
+  }
+ ],
+ "containers": [
+  {
+   "name": "List Layout",
+   "settings": [
+    "label_position",
+    "label_inside",
+    "dividers",
+    "shared",
+    "shared_on"
+   ]
+  },
+  {
+   "name": "Group",
+   "settings": [
+    "rows",
+    "grid_lines",
+    "keys",
+    "shared",
+    "shared_on"
+   ]
+  }
+ ],
+ "deck": {
+  "models": [
+   {
+    "model": "mk2",
+    "name": "Stream Deck MK.2 / Original (15 keys)",
+    "columns": 5,
+    "rows": 3
+   },
+   {
+    "model": "mini",
+    "name": "Stream Deck Mini (6 keys)",
+    "columns": 3,
+    "rows": 2
+   },
+   {
+    "model": "xl",
+    "name": "Stream Deck XL (32 keys)",
+    "columns": 8,
+    "rows": 4
+   },
+   {
+    "model": "neo",
+    "name": "Stream Deck Neo (8 keys)",
+    "columns": 4,
+    "rows": 2
+   }
+  ],
+  "actions": [
+   "plugin",
+   "toggle",
+   "set",
+   "cycle",
+   "cycle_enum",
+   "step",
+   "momentary",
+   "radio",
+   "switch_tab"
+  ],
+  "settings": [
+   "deck_action",
+   "deck_long_action",
+   "deck_hold_ms",
+   "deck_tint"
+  ]
+ }
+}
