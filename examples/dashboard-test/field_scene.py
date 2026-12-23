@@ -224,13 +224,23 @@ def tag_picture(tag_id: int) -> np.ndarray:
     return picture
 
 
-def load_tags(field_file: Path = HERE / "fields" / "2026-rebuilt-welded.json") -> Mesh:
-    """Every AprilTag in a WPILib field file, drawn in its place on the field."""
-    tags = []
+def tag_places(
+    field_file: Path = HERE / "fields" / "2026-rebuilt-welded.json",
+) -> list[tuple[int, np.ndarray, np.ndarray]]:
+    """Every AprilTag in a WPILib field file: its id, which way it's turned (3 by 3) and its middle (meters)."""
+    places = []
     for tag in json.loads(field_file.read_text())["field-tags"]:
         where, q = tag["pose"]["translation"], tag["pose"]["rotation"]["quaternion"]
-        turn = _turned(q["X"], q["Y"], q["Z"], q["W"])
-        picture = tag_picture(tag["ID"])
+        middle = np.array([where["x"], where["y"], where["z"]])
+        places.append((tag["ID"], _turned(q["X"], q["Y"], q["Z"], q["W"]), middle))
+    return places
+
+
+def load_tags() -> Mesh:
+    """Every AprilTag, drawn in its place on the field."""
+    tags = []
+    for tag_id, turn, middle in tag_places():
+        picture = tag_picture(tag_id)
         edges = (np.arange(11) - 5) * TAG_SIZE_M / 8
         for white in (True, False):
             rows, columns = np.nonzero(picture == white)
@@ -240,7 +250,7 @@ def load_tags(field_file: Path = HERE / "fields" / "2026-rebuilt-welded.json") -
                 np.stack([np.full(len(rows), 0.01), edges[columns + across], -edges[rows + down]], -1)
                 for across, down in ((0, 0), (1, 0), (1, 1), (0, 1))
             ]
-            points = np.stack(corners, 1).reshape(-1, 3) @ turn.T + (where["x"], where["y"], where["z"])
+            points = np.stack(corners, 1).reshape(-1, 3) @ turn.T + middle
             squares = np.arange(len(rows))[:, None] * 4 + np.array([0, 1, 2, 0, 2, 3])
             tags.append(_mesh(points, squares, WHITE if white else BLACK))
     return join(tags)
