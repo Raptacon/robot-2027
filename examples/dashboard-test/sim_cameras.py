@@ -9,11 +9,13 @@ delay can be read off against ``/DashTest/Seconds``.
 - ``Front Camera``: 640 by 480, a wide view for a driver.
 - ``Back Camera``: 320 by 240, Robot-2026's ``Back_Camera``, one of the two
   whose tags are in ``SeenTags``.
+- ``Vision Camera``: ``Front Camera`` with a box round each AprilTag it can
+  make out, and its id (:mod:`sim_overlay`), as PhotonVision's stream has.
 - ``Front Camera (WebRTC)``: the same pictures as ``Front Camera``, sent as
   H.264 video over WebRTC (:mod:`sim_webrtc`), to compare the two.
 
-WPILib's camera server (``cscore``) streams the first two, just as on a robot: motion
-JPEG over HTTP from port 1181 (front) and 1182 (back), listed in
+WPILib's camera server (``cscore``) streams the first three, just as on a robot: motion
+JPEG over HTTP from port 1181 (front), 1182 (back) and 1183 (vision), listed in
 NetworkTables under ``/CameraPublisher/<name>/``. A web browser shows them
 too: http://localhost:1181.
 
@@ -46,6 +48,7 @@ try:
     import numpy as np
 
     import field_scene
+    import sim_overlay
 except ImportError as error:
     MISSING: ImportError | None = error
 else:
@@ -102,6 +105,10 @@ class Camera:
 
 FRONT = Camera("Front Camera", 640, 480, 0.35, 0.0, 0.5, 25.0, 0.0, 90.0)
 """Turned a little left, into the circle the robots drive, so the one ahead is in view."""
+
+
+VISION = "Vision Camera"
+"""The front camera's picture with the AprilTags in it boxed."""
 
 
 def _back() -> Camera:
@@ -161,6 +168,9 @@ class SimCameras:
             mode = f"{FRONT.width}x{FRONT.height} H264 {FRAMES_PER_S} fps"
             inst = ntcore.NetworkTableInstance.get_default()
             listed += sim_webrtc.list_camera(inst, f"{FRONT.name} (WebRTC)", mode, webrtc.port)
+        boxed = cscore.CameraServer.put_video(VISION, FRONT.width, FRONT.height)
+        streams.append((FRONT, boxed))
+        finder = sim_overlay.TagFinder()
         painter: Painter | None = None
         models: _Models | None = None
         next_frame = time.monotonic()
@@ -184,7 +194,13 @@ class SimCameras:
                 picture = painter.draw(camera, moment) if painter is not None else color_bars(camera)
                 write_clock(picture, moment.seconds)
                 for of, stream in watched:
-                    if of == camera:
+                    if of != camera:
+                        continue
+                    if stream is boxed:
+                        with_boxes = picture.copy()
+                        sim_overlay.box_tags(with_boxes, finder.find(picture, view_matrix(camera, moment.robot)))
+                        stream.put_frame(with_boxes)
+                    else:
                         stream.put_frame(picture)
             next_frame = max(next_frame + 1 / FRAMES_PER_S, time.monotonic())
             time.sleep(max(next_frame - time.monotonic(), 0.0))
@@ -374,27 +390,6 @@ def color_bars(camera: Camera) -> np.ndarray:
     return np.broadcast_to(colors, (camera.height, camera.width, 3)).copy()
 
 
-_DIGITS = {
-    "0": "###|# #|# #|# #|###",
-    "1": " # |## | # | # |###",
-    "2": "###|  #|###|#  |###",
-    "3": "###|  #|###|  #|###",
-    "4": "# #|# #|###|  #|  #",
-    "5": "###|#  |###|  #|###",
-    "6": "###|#  |###|# #|###",
-    "7": "###|  #|  #|  #|  #",
-    "8": "###|# #|###|# #|###",
-    "9": "###|# #|###|  #|###",
-    ".": "   |   |   |   | # ",
-}
-
-
 def write_clock(picture: np.ndarray, seconds: float) -> None:
     """Write the time in the picture's top left corner, in white on black, to a tenth of a second."""
-    letters = [
-        np.array([[dot == "#" for dot in row] + [False] for row in _DIGITS[c].split("|")]) for c in f"{seconds:.1f}"
-    ]
-    text = np.pad(np.concatenate(letters, axis=1), ((1, 1), (1, 0)))
-    dot = max(picture.shape[0] // 120, 1)
-    big = np.kron(text, np.ones((dot, dot), bool))[: picture.shape[0], : picture.shape[1]]
-    picture[: big.shape[0], : big.shape[1]] = np.where(big[..., None], 255, 0)
+    sim_overlay.write(picture, f"{seconds:.1f}")

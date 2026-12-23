@@ -81,6 +81,9 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   The robot steps it to the next of ``IntakeModeOptions`` (string[],
   published once) every 5 s, from whatever it is now, so a dashboard's
   change is picked up and carried on from; the robot logs each change.
+- ``CameraView`` (string): the camera view robot code wants a dashboard to
+  show, a new one every 8 s: ``Front``, ``Front small``, ``Back``, ``Off``.
+  What each means is up to the dashboard's own list of views.
 - ``ArmLevel`` (int): published once as 0 and never overwritten, for an
   enum widget whose names (0 = Low, 1 = Mid, 2 = High) are listed in the
   dashboard; the robot logs changes.
@@ -127,11 +130,13 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   ``LiftPID`` and ``TurretPID`` are here too, by the names they're logged with,
   so a dashboard can change their gains (and the turret's goal, up to
   3 rad either way; the lift's setpoint follows the Lift).
-- Under ``/CameraPublisher/``: ``Front Camera`` and ``Back Camera``, two
+- Under ``/CameraPublisher/``: ``Front Camera`` and ``Back Camera``,
   pretend cameras on the robot at ``OrbitPose``, streamed as a real robot's
   camera server does (:mod:`sim_cameras`; ``images/front-camera.jpg`` is a
-  picture from one). ``Front Camera (WebRTC)`` is the front one again, as
-  H.264 video over WebRTC (:mod:`sim_webrtc`). Not made here: robot.py starts them.
+  picture from one). ``Vision Camera`` is the front one with a box round each
+  AprilTag it can make out (:mod:`sim_overlay`), and ``Front Camera (WebRTC)``
+  the front one as H.264 video over WebRTC (:mod:`sim_webrtc`). Not made here:
+  robot.py starts them.
 - ``Seconds`` (int), ``Sine`` (double) and ``ModeName`` (string, the name of
   ``CyclingMode``'s mode): plain values for a Text Display.
 
@@ -218,6 +223,8 @@ SELECTED_DEFAULT = 1  # kIntake
 MANUAL_OPTIONS = ["Slow", "Medium", "Fast"]
 INTAKE_MODES = ["Stowed", "Intaking", "Shooting"]
 INTAKE_STEP_S = 5.0
+CAMERA_VIEWS = ["Front", "Front small", "Back", "Off"]
+CAMERA_VIEW_S = 8.0
 ALERT_CYCLE_S = 10.0
 ALERT_ON_S = 3.0
 SAG_ALERT_V = 11.5
@@ -355,6 +362,7 @@ class DashboardTestTopics:
         self.intake_pub = intake.publish()
         self.intake_pub.set(INTAKE_MODES[0])
         self.intake_sub = intake.subscribe(INTAKE_MODES[0])
+        self.camera_view = inst.get_string_topic(PREFIX + "CameraView").publish()
         self.intake_options = inst.get_string_array_topic(PREFIX + "IntakeModeOptions").publish()
         self.intake_options.set(INTAKE_MODES)
         self._intake_last = INTAKE_MODES[0]
@@ -470,6 +478,7 @@ class DashboardTestTopics:
         self._log_choices()
         self._take_manual_choice()
         self._step_intake(now_s)
+        self.camera_view.set(CAMERA_VIEWS[int(now_s / CAMERA_VIEW_S) % len(CAMERA_VIEWS)])
         self._log_arm_level()
         self.test_error.set(now_s % ALERT_CYCLE_S < ALERT_ON_S)
         self.elevator.set_length(0.8 + 0.4 * math.sin(now_s * 0.7))

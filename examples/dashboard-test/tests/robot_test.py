@@ -438,3 +438,53 @@ def test_the_webrtc_camera_is_listed_like_the_others():
     assert table.get_boolean_topic("connected").subscribe(False).get()
     assert len(kept) == 6
     ntcore.NetworkTableInstance.destroy(inst)
+
+
+def test_tags_that_can_be_made_out_are_boxed():
+    """A tag drawn by hand is found where it is; covered up, turned away or too small, it isn't."""
+    np = pytest.importorskip("numpy")
+    import field_scene
+    from sim_overlay import BOX_COLOR, TagFinder, box_tags
+
+    finder = TagFinder()
+    _, turn, middle = next(place for place in field_scene.tag_places() if place[0] == 3)
+    out, right, up = turn.T  # which way the tag faces, and its right and up as seen from the front
+
+    def view(ahead: float, side: float) -> object:
+        """From a picture ``side`` meters across, seeing straight at the tag's front (1) or back (-1)."""
+        matrix = np.zeros((4, 4))
+        matrix[0, :3], matrix[1, :3] = right * ahead * 2 / side, up * 2 / side
+        matrix[0, 3], matrix[1, 3] = -matrix[0, :3] @ middle, -matrix[1, :3] @ middle
+        matrix[3, 3] = 1.0
+        return matrix
+
+    # The tag's 10 squares, 20 pixels each, with 50 pixels of gray round them.
+    tag = np.kron(field_scene.tag_picture(3), np.ones((20, 20))) * 200 + 20
+    picture = np.full((300, 300, 3), 90, np.uint8)
+    picture[50:250, 50:250] = tag[..., None]
+    square = field_scene.TAG_SIZE_M / 8
+    straight = view(1, 15 * square)
+
+    found = finder.find(picture, straight)
+    assert np.allclose(found[3], [(70, 70), (230, 70), (230, 230), (70, 230)], atol=0.1)
+    assert 3 not in finder.find(np.full_like(picture, 90), straight), "covered up"
+    assert 3 not in finder.find(picture, view(-1, 15 * square)), "its back"
+    assert 3 not in finder.find(picture, view(1, 300 * square)), "too far away"
+
+    box_tags(picture, {3: found[3]})
+    assert tuple(picture[70, 150]) == BOX_COLOR and tuple(picture[150, 230]) == BOX_COLOR
+
+
+def test_robot_code_steps_through_the_camera_views():
+    import ntcore
+
+    from dashboard_test_topics import CAMERA_VIEW_S, CAMERA_VIEWS
+
+    inst = ntcore.NetworkTableInstance.create()
+    topics = DashboardTestTopics(inst)
+    view = inst.get_string_topic("/DashTest/CameraView").subscribe("")
+    asked = []
+    for step in range(5):
+        topics.periodic(step * CAMERA_VIEW_S + 0.1)
+        asked.append(view.get())
+    assert asked == [*CAMERA_VIEWS, CAMERA_VIEWS[0]]
