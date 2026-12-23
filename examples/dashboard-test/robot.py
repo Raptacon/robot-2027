@@ -13,7 +13,7 @@ give it a Python 3.15 environment of its own::
 Everything it publishes is described in :mod:`dashboard_test_topics`. Its
 alerts also go to a pretend SystemCore alerts server on port 6810
 (:mod:`fake_systemcore_alerts`), as the simulator has none, and it streams
-two pretend cameras (:mod:`sim_cameras`). It has
+two pretend cameras (:mod:`sim_cameras`), one over WebRTC too. It has
 no drivetrain and no hardware, so it starts anywhere. Raptaboard's
 ``layouts/robot2027_sim.json`` is made for it.
 """

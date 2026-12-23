@@ -365,3 +365,76 @@ def test_the_clock_is_written_in_the_corner():
     write_clock(two, 12.4)
     changed = np.argwhere((one != two).any(axis=2))
     assert len(changed) and changed.max(axis=0)[0] < 15 and changed.max(axis=0)[1] < 60
+
+
+def test_a_dashboard_can_watch_over_webrtc():
+    """A pretend dashboard asks as a real one does (WHEP), gets the pictures, and hangs up."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("aiortc")
+    import asyncio
+    import urllib.error
+    import urllib.request
+
+    from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+
+    from sim_webrtc import WebRtcStream
+
+    stream = WebRtcStream(port=0)
+    here = f"http://127.0.0.1:{stream.port}"
+
+    def ask(method: str, path: str, body: str = ""):
+        request = urllib.request.Request(here + path, body.encode(), method=method)
+        with urllib.request.urlopen(request, timeout=10) as reply:
+            return reply.status, reply.headers.get("Location"), reply.read().decode()
+
+    async def watch() -> None:
+        dashboard = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        video = dashboard.addTransceiver("video", direction="recvonly").receiver
+        await dashboard.setLocalDescription(await dashboard.createOffer())
+        status, ends, answer = await asyncio.to_thread(ask, "POST", "/front", dashboard.localDescription.sdp)
+        assert status == 201
+        assert "127.0.0.1" in answer, "a dashboard here works with no network"
+        assert "H264/90000" in answer and "VP8" not in answer
+        assert stream.is_enabled()
+        await dashboard.setRemoteDescription(RTCSessionDescription(answer, "answer"))
+
+        async def send() -> None:
+            while True:
+                stream.put_frame(np.full((240, 320, 3), (255, 0, 0), np.uint8))  # blue
+                await asyncio.sleep(1 / 30)
+
+        sending = asyncio.create_task(send())
+        frame = await asyncio.wait_for(video.track.recv(), 20)
+        sending.cancel()
+        picture = frame.to_ndarray(format="bgr24")
+        assert picture.shape == (240, 320, 3)
+        assert picture[120, 160, 0] > 200 > 60 > picture[120, 160, 2], "blue, not red"
+        await asyncio.to_thread(ask, "DELETE", ends)
+        assert not stream.is_enabled()
+        await dashboard.close()
+
+    try:
+        assert not stream.is_enabled(), "nothing is drawn until something watches"
+        for path, offer in (("/front", "not an offer"), ("/back", "")):
+            with pytest.raises(urllib.error.HTTPError):
+                ask("POST", path, offer)
+        assert not stream.is_enabled()
+        asyncio.run(watch())
+    finally:
+        stream.close()
+
+
+def test_the_webrtc_camera_is_listed_like_the_others():
+    pytest.importorskip("aiortc")
+    import ntcore
+
+    from sim_webrtc import list_camera
+
+    inst = ntcore.NetworkTableInstance.create()
+    kept = list_camera(inst, "Front", "640x480 H264 30 fps", 8889)
+    table = inst.get_table("/CameraPublisher/Front")
+    streams = table.get_string_array_topic("streams").subscribe([]).get()
+    assert streams[-1] == "whep:http://127.0.0.1:8889/front"
+    assert table.get_boolean_topic("connected").subscribe(False).get()
+    assert len(kept) == 6
+    ntcore.NetworkTableInstance.destroy(inst)

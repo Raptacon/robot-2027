@@ -9,8 +9,10 @@ delay can be read off against ``/DashTest/Seconds``.
 - ``Front Camera``: 640 by 480, a wide view for a driver.
 - ``Back Camera``: 320 by 240, Robot-2026's ``Back_Camera``, one of the two
   whose tags are in ``SeenTags``.
+- ``Front Camera (WebRTC)``: the same pictures as ``Front Camera``, sent as
+  H.264 video over WebRTC (:mod:`sim_webrtc`), to compare the two.
 
-WPILib's camera server (``cscore``) streams them, just as on a robot: motion
+WPILib's camera server (``cscore``) streams the first two, just as on a robot: motion
 JPEG over HTTP from port 1181 (front) and 1182 (back), listed in
 NetworkTables under ``/CameraPublisher/<name>/``. A web browser shows them
 too: http://localhost:1181.
@@ -18,7 +20,8 @@ too: http://localhost:1181.
 Nothing is drawn or downloaded until something watches. The field starts as
 plain boxes and turns into the real one when its CAD models have loaded (13
 MB, downloaded the first time). With no graphics card to draw with, the
-cameras show color bars and the clock. Without the packages ``robotpy-cscore``
+cameras show color bars and the clock. Without the package ``aiortc`` there's
+no WebRTC camera. Without the packages ``robotpy-cscore``
 and ``moderngl`` (in ``requirements.txt``) the robot runs with no cameras.
 """
 
@@ -32,6 +35,7 @@ import threading
 import time
 from dataclasses import dataclass
 
+import ntcore
 from wpimath import Pose2d, Translation2d
 
 from dashboard_test_topics import CAMERAS
@@ -46,6 +50,13 @@ except ImportError as error:
     MISSING: ImportError | None = error
 else:
     MISSING = None
+
+try:
+    import sim_webrtc
+except ImportError as error:
+    NO_WEBRTC: ImportError | None = error
+else:
+    NO_WEBRTC = None
 
 FRAMES_PER_S = 30
 IDLE_S = 0.1
@@ -144,6 +155,12 @@ class SimCameras:
             (camera, cscore.CameraServer.put_video(camera.name, camera.width, camera.height))
             for camera in (FRONT, BACK)
         ]
+        listed = []  # keeps the WebRTC camera in NetworkTables
+        if (webrtc := _start_webrtc()) is not None:
+            streams.append((FRONT, webrtc))
+            mode = f"{FRONT.width}x{FRONT.height} H264 {FRAMES_PER_S} fps"
+            inst = ntcore.NetworkTableInstance.get_default()
+            listed += sim_webrtc.list_camera(inst, f"{FRONT.name} (WebRTC)", mode, webrtc.port)
         painter: Painter | None = None
         models: _Models | None = None
         next_frame = time.monotonic()
@@ -163,12 +180,26 @@ class SimCameras:
                     models = _Models(load=False)
             if painter is not None and (loaded := models.take()) is not None:
                 painter.use(*loaded)
-            for camera, stream in watched:
+            for camera in {camera for camera, _ in watched}:  # once each, however many streams it has
                 picture = painter.draw(camera, moment) if painter is not None else color_bars(camera)
                 write_clock(picture, moment.seconds)
-                stream.put_frame(picture)
+                for of, stream in watched:
+                    if of == camera:
+                        stream.put_frame(picture)
             next_frame = max(next_frame + 1 / FRAMES_PER_S, time.monotonic())
             time.sleep(max(next_frame - time.monotonic(), 0.0))
+
+
+def _start_webrtc() -> sim_webrtc.WebRtcStream | None:
+    """The WebRTC camera's stream, or ``None`` (and why, in the log) if it can't run here."""
+    if NO_WEBRTC is not None:
+        logging.warning("DashTest has no WebRTC camera: %s. Install this example's requirements.txt.", NO_WEBRTC)
+        return None
+    try:
+        return sim_webrtc.WebRtcStream()
+    except OSError as error:
+        logging.warning("DashTest has no WebRTC camera: port %d is taken (%s)", sim_webrtc.PORT, error)
+        return None
 
 
 class _Models:
