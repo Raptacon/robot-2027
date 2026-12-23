@@ -488,3 +488,36 @@ def test_robot_code_steps_through_the_camera_views():
         topics.periodic(step * CAMERA_VIEW_S + 0.1)
         asked.append(view.get())
     assert asked == [*CAMERA_VIEWS, CAMERA_VIEWS[0]]
+
+
+def test_the_robot_asks_the_dashboard_as_elastics_library_does():
+    import ntcore
+
+    from elastic_requests import MESSAGES, SHOWN_S, ElasticRequests
+
+    inst = ntcore.NetworkTableInstance.create()
+    asks = ElasticRequests(inst, "/Test/")
+    every = ntcore.PubSubOptions(send_all=True, keep_duplicates=True)
+    tabs = inst.get_string_topic("/Elastic/SelectedTab").subscribe("", every)
+    messages = inst.get_string_topic("/Elastic/RobotNotifications").subscribe("", every)
+    show = inst.get_boolean_topic("/Test/ShowCameras").get_entry(False)
+    send = inst.get_boolean_topic("/Test/SendNotification").get_entry(False)
+
+    asks.periodic(0.0)
+    assert [tabs.get(), messages.get()] == ["", ""], "nothing until it's asked"
+    show.set(True)
+    asks.periodic(1.0)
+    assert tabs.get() == "Cameras" and not show.get()
+    asks.periodic(1.0 + SHOWN_S / 2)
+    assert tabs.get() == "Cameras"
+    asks.periodic(1.0 + SHOWN_S)
+    assert tabs.get() == "Writing"
+
+    levels = []
+    for _ in range(4):
+        send.set(True)
+        asks.periodic(20.0)
+        levels.append(json.loads(messages.get())["level"])
+        assert not send.get()
+    assert levels == ["INFO", "WARNING", "ERROR", "INFO"]
+    assert json.loads(messages.get())["title"] == MESSAGES[0][1]
