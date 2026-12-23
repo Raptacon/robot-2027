@@ -13,3 +13,13 @@ places to work out which ones the cameras would see (`SeenTags`).
 
 It's under WPILib's BSD license, copyright FIRST and other WPILib contributors; see
 [`LICENSE-WPILib.md`](LICENSE-WPILib.md).
+
+## Not kept here
+
+`sim_cameras.py` draws FIRST's CAD of the 2026 field and KitBot. The models come from
+[AdvantageScopeAssets](https://github.com/Mechanical-Advantage/AdvantageScopeAssets) (Littleton
+Robotics), downloaded into `cache/` (ignored by git) the first time a dashboard watches a camera.
+
+The AprilTags it draws use the 36h11 patterns from
+[AprilRobotics/apriltag](https://github.com/AprilRobotics/apriltag); see
+[`LICENSE-AprilTag.md`](LICENSE-AprilTag.md).

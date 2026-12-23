@@ -127,6 +127,10 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   ``LiftPID`` and ``TurretPID`` are here too, by the names they're logged with,
   so a dashboard can change their gains (and the turret's goal, up to
   3 rad either way; the lift's setpoint follows the Lift).
+- Under ``/CameraPublisher/``: ``Front Camera`` and ``Back Camera``, two
+  pretend cameras on the robot at ``OrbitPose``, streamed as a real robot's
+  camera server does (:mod:`sim_cameras`; ``images/front-camera.jpg`` is a
+  picture from one). Not made here: robot.py starts them.
 - ``Seconds`` (int), ``Sine`` (double) and ``ModeName`` (string, the name of
   ``CyclingMode``'s mode): plain values for a Text Display.
 
