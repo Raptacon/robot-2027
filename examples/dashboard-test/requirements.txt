@@ -6,3 +6,7 @@
 #   python3.15 -m venv .venv-beta
 #   .venv-beta/bin/pip install --pre -r requirements.txt
 robotpy[all]==2027.1.0b1
+# The pretend cameras (sim_cameras.py): WPILib's camera server, and OpenGL to draw what they see.
+robotpy-cscore==2027.1.0b1
+moderngl>=5.12
+numpy

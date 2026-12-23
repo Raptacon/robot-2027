@@ -1,7 +1,10 @@
 """The standard robot tests, plus checks of the scripted values."""
 
+import json
 import math
+import struct
 
+import pytest
 from wpilib.testing.robot_tests import *  # noqa: F401,F403
 
 from dashboard_test_topics import CENTER, ORBIT_RADIUS_M, DashboardTestTopics, pack_mode, unpack_mode
@@ -246,3 +249,119 @@ def test_the_pretend_controller_logs_what_a_real_one_does():
         assert telemetry.get_table("Pretend").get_type() == telemetry.get_table("Real").get_type() == "HID:DualSense"
     finally:
         telemetry.TelemetryRegistry.reset()
+
+
+def test_a_tag_is_drawn_so_a_detector_reads_it():
+    """WPILib's own detector knows the drawn tags, so their patterns and places are right."""
+    np = pytest.importorskip("numpy")
+    from robotpy_apriltag import AprilTagDetector
+
+    from field_scene import tag_picture
+
+    detector = AprilTagDetector()
+    detector.add_family("tag36h11")
+    for tag_id in (1, 20, 32):
+        page = np.full((240, 240), 255, np.uint8)
+        page[20:220, 20:220] = np.kron(tag_picture(tag_id), np.ones((20, 20), np.uint8)) * 255
+        assert [found.get_id() for found in detector.detect(page)] == [tag_id]
+
+
+def test_a_model_file_is_read_into_place():
+    """A tiny GLB: one see-through part, moved by its node and turned from Y-up to Z-up."""
+    np = pytest.importorskip("numpy")
+    from field_scene import _turned_about, join, box, read_glb
+
+    points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], "<f4").tobytes()
+    numbers = np.array([0, 1, 2], "<u2").tobytes() + b"\0\0"
+    file = {
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0, "translation": [0, 0, 5]}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 0.2]}}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
+        ],
+        "bufferViews": [{"buffer": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 6}],
+    }
+    text = json.dumps(file).encode()
+    text += b" " * (-len(text) % 4)
+    data = b"glTF" + struct.pack("<II", 2, 28 + len(text) + 44) + struct.pack("<I", len(text)) + b"JSON" + text
+    data += struct.pack("<I", 44) + b"BIN\0" + points + numbers
+
+    mesh = read_glb(data, _turned_about("x", math.pi / 2), np.zeros(3))
+    assert np.allclose(mesh.vertices["position"], [[0, -5, 0], [1, -5, 0], [0, -5, 1]], atol=1e-6)
+    assert mesh.vertices["color"][0].tolist() == [255, 0, 0, 51]
+    # Joined to something solid, it stays at the end, to be drawn last.
+    both = join([mesh, box((0, 0, 0), (1, 1, 1), (9, 9, 9, 255))])
+    assert both.see_through == 3
+    assert both.triangles[-3:].tolist() == [0, 1, 2]
+
+
+def test_a_changed_download_is_refused(monkeypatch, tmp_path):
+    """No internet here: a pretend download whose checksum is wrong isn't used or kept."""
+    pytest.importorskip("numpy")
+    import io
+
+    import field_scene
+
+    monkeypatch.setattr(field_scene, "CACHE", tmp_path)
+    monkeypatch.setattr(field_scene.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"not the model"))
+    with pytest.raises(ValueError, match="checksum"):
+        field_scene.load_model(field_scene.FIELD_MODEL)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_camera_sees_what_is_ahead_of_it():
+    """The middle of the picture is straight ahead, and left on the field is left in the picture."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cscore")
+    pytest.importorskip("moderngl")
+    from wpimath import Pose2d
+
+    from sim_cameras import Camera, view_matrix
+
+    camera = Camera("test", 640, 480, 0.0, 0.0, 0.5, 90.0, 0.0, 90.0)
+    view = view_matrix(camera, Pose2d(1.0, 0.0, 0.0))  # facing +Y, so left is -X
+
+    def seen(x, y, z):
+        across, up, _, away = view @ (x, y, z, 1.0)
+        return across / away, up / away, away
+
+    assert np.allclose(seen(1.0, 3.0, 0.5), (0.0, 0.0, 3.0))
+    assert seen(0.0, 3.0, 0.5)[0] < 0 < seen(1.0, 3.0, 1.0)[1]
+    assert np.isclose(seen(-2.0, 3.0, 0.5)[0], -1.0), "45 degrees left is the edge of a 90 degree view"
+
+
+def test_the_cameras_draw_the_field():
+    """The plain field, drawn for real: skipped where there's no graphics card, as in most CI."""
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cscore")
+    pytest.importorskip("moderngl")
+    from sim_cameras import FRONT, Moment, Painter
+
+    try:
+        painter = Painter([])
+    except Exception as error:
+        pytest.skip(f"can't draw here: {error}")
+    here = DashboardTestTopics._orbit_pose(0.0)
+    alone = painter.draw(FRONT, Moment(0.0, here, ()))
+    ahead = painter.draw(FRONT, Moment(0.0, here, (DashboardTestTopics._orbit_pose(math.tau / 3),)))
+    assert alone.shape == (480, 640, 3)
+    changed = np.nonzero((alone != ahead).any(axis=(0, 2)))[0]
+    assert 0 < len(changed) and changed.max() < 320, "the robot ahead is on the left"
+    painter.gl.release()
+
+
+def test_the_clock_is_written_in_the_corner():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cscore")
+    pytest.importorskip("moderngl")
+    from sim_cameras import BACK, color_bars, write_clock
+
+    one, two = color_bars(BACK), color_bars(BACK)
+    assert len(np.unique(one.reshape(-1, 3), axis=0)) == 8
+    write_clock(one, 12.3)
+    write_clock(two, 12.4)
+    changed = np.argwhere((one != two).any(axis=2))
+    assert len(changed) and changed.max(axis=0)[0] < 15 and changed.max(axis=0)[1] < 60
