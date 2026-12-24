@@ -76,7 +76,10 @@ class Checkout:
         self._format.set(FORMAT)
         # Every request, not only the newest: two taps can arrive in one loop.
         every = ntcore.PubSubOptions(send_all=True, keep_duplicates=True, poll_storage=50)
-        self._requests = self._nt.get_string_topic("/Checkout/Request").subscribe("", every)
+        topic = self._nt.get_string_topic("/Checkout/Request")
+        # raptaboard sends "json". A plain string is the easy way for another
+        # dashboard. A subscriber's queue only fills if its type is the same.
+        self._requests = [topic.subscribe_ex(type_string, "", every) for type_string in ("json", "string")]
         self._show_state()
 
     def add(self, checklist: Checklist) -> None:
@@ -119,8 +122,9 @@ class Checkout:
             enabled: Whether the robot is enabled. A run can't be started then.
         """
         now = self._clock()
-        for sent in self._requests.read_queue():
-            self._take(sent.value, enabled, now)
+        for requests in self._requests:
+            for sent in requests.read_queue():
+                self._take(sent.value, enabled, now)
         if self._going():
             self.run.update(now)
         self._show_state()
@@ -202,7 +206,7 @@ class Checkout:
             return
         if name not in self._published:
             topic = self._nt.get_string_topic(f"/Checkout/{name}")
-            self._published[name] = topic.publish_ex("json", "{}", ntcore.PubSubOptions(send_all=True))
+            self._published[name] = topic.publish_ex("json", {}, ntcore.PubSubOptions(send_all=True))
         self._published[name].set(text)
         self._sent[name] = text
 

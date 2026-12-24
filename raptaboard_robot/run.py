@@ -317,10 +317,18 @@ class Run:
 
     def _list_result(self, path: tuple[str, ...]) -> str:
         """A list's result from its steps' last tries: the worst of them."""
-        steps = _list_at(self.checklist, path).steps
-        last = [self._last(path, step.id) for step in steps]
-        found = {result["result"] if result else "skip" for result in last}
+        found = self._last_results(path)
         return next(kind for kind in ("stopped", "fail", "skip", "pass") if kind in found)
+
+    def _last_results(self, path: tuple[str, ...]) -> set[str]:
+        """How the steps of a list ended. Skipping the rest of a list in it doesn't hide what failed there before."""
+        found = set()
+        for step in _list_at(self.checklist, path).steps:
+            result = self._last(path, step.id)
+            found.add(result["result"] if result else "skip")
+            if step.checklist is not None and result and result["result"] == "skip":
+                found |= self._last_results((*path, step.checklist.id))
+        return found
 
     # What the operator does
 

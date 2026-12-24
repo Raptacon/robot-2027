@@ -30,6 +30,9 @@ from dataclasses import dataclass
 FLICKER_CHANGES = 6
 """This many changes within a second is a flickering signal, not a hand."""
 
+STEADY_S = 0.5
+"""How long a beam or a switch must stay off again before its check ends, seconds. A loose wire doesn't."""
+
 
 @dataclass(frozen=True)
 class Look:
@@ -200,7 +203,9 @@ def _on_then_off(read: Callable[[], bool], sticky: bool, on: str, off: str, do: 
             if signal.look(look.now):
                 return flickers
         began = signal.since
-        while signal.on:
+        while signal.on or look.now - signal.since < STEADY_S:
+            if look.last and not signal.on:
+                break  # Off in time.
             if look.last:
                 return Found(False, f"stayed {on}", f"It never went back to {off}")
             look = yield undo

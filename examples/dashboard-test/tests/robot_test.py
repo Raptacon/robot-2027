@@ -521,3 +521,28 @@ def test_the_robot_asks_the_dashboard_as_elastics_library_does():
         assert not send.get()
     assert levels == ["INFO", "WARNING", "ERROR", "INFO"]
     assert json.loads(messages.get())["title"] == MESSAGES[0][1]
+
+
+def test_the_sample_checklist_can_be_finished():
+    from raptaboard_robot.run import Run
+    from sample_checklists import sample_checklist
+
+    now = 0.0
+    run = Run(sample_checklist(lambda: now), number=1, by="Sam", now=now)
+    entered = {"resting": 12.7, "battery": "Red 2", "remember": "New bumper"}
+    failed = []
+    while run.phase != "finished":
+        assert now < 300.0, f"stuck at {run.place.step.id}: {run.phase} {run.message}"
+        step = run.place.step
+        request = {"run": 1, "path": list(run.place.path), "step": step.id, "try": run.tries}
+        if run.phase == "failed":
+            failed.append(step.id)
+            run.answer(request | {"action": "retry"}, now=now)
+        elif step.kind == "enter":
+            run.answer(request | {"action": "enter", "value": entered[step.id]}, now=now)
+        elif run.phase == "judging" or step.kind == "confirm":
+            run.answer(request | {"action": "pass"}, now=now)
+        now += 0.02
+        run.update(now)
+    assert run.state()["result"] == "pass"
+    assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"

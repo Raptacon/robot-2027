@@ -201,7 +201,9 @@ class TestChecks:
         bench.wait(1)
         assert bench.at == ("it", "waiting")
         sensor.value = False
-        bench.wait(0.1)
+        bench.wait(0.4)
+        assert bench.at == ("it", "waiting"), "it has to stay off for a moment"
+        bench.wait(0.2)
         assert bench.last["result"] == "pass"
         assert bench.last["measured"].startswith(f"{on} for 1.0 s, then ")
 
@@ -229,7 +231,7 @@ class TestChecks:
         bench.wait(0.5)
         assert (bench.at, bench.run.message) == (("it", "waiting"), "Now take your hand out")
         beam.value = False
-        bench.wait(0.1)
+        bench.wait(0.6)
         assert (bench.last["result"], bench.last["robot"], bench.last["operator"]) == ("pass", "pass", "pass")
 
     def test_the_operator_says_no(self):
@@ -270,16 +272,29 @@ class TestChecks:
         beam = Sensor(False)
         bench = Bench(one("watch", beam_break(beam)))
         for value in (True, False) * 3:
-            if bench.run.phase == "waiting":
-                beam.value = value
-                bench.wait(0.04)
-        # Without a question, three quick blocks would pass on the first one.
-        assert bench.last["result"] == "pass"
-        bench = Bench(one("watch", beam_break(beam), ask="Broken?"))
-        for value in (True, False) * 3:
             beam.value = value
             bench.wait(0.04)
         assert "flickers" in bench.last["reason"]
+        # Also when the operator is quick to say yes.
+        bench = Bench(one("watch", beam_break(beam), ask="Broken?"))
+        beam.value = True
+        bench.wait(0.04)
+        bench.tap("pass")
+        for value in (False, True) * 3:
+            beam.value = value
+            bench.wait(0.04)
+        assert "flickers" in bench.last["reason"]
+        assert bench.last["operator"] == "pass"
+
+    def test_clear_just_before_the_time_is_up_passes(self):
+        beam = Sensor(False)
+        bench = Bench(one("watch", beam_break(beam), limit_s=2))
+        bench.wait(1)
+        beam.value = True
+        bench.wait(0.8)
+        beam.value = False
+        bench.wait(0.3)
+        assert bench.last["result"] == "pass"
 
     def test_only_the_operator_decides(self):
         bench = Bench(one("watch", moved(Sensor(0.0), at_least=1), verdict="operator", ask="Did it?", limit_s=1))
@@ -310,6 +325,18 @@ def summary(run):
 
 
 class TestRules:
+    def test_skipping_the_rest_of_a_list_does_not_hide_a_failure(self):
+        bench = Bench(nested())
+        bench.tap("pass")
+        bench.tap("fail")
+        path = ["after"]
+        bench.run.answer(
+            {"action": "skip", "run": 7, "path": path, "step": "feeder", "try": 1, "reason": "No time"}, now=bench.now
+        )
+        assert bench.last["result"] == "skip"
+        bench.tap("pass")
+        assert bench.run.state()["result"] == "fail"
+
     def test_all_the_way_through(self):
         bench = Bench(nested())
         paths = []
@@ -499,10 +526,11 @@ def nt():
 class Dashboard:
     """Sends requests and reads the state, as raptaboard would."""
 
-    def __init__(self, nt, checkout):
+    def __init__(self, nt, checkout, sends="json"):
         self.checkout = checkout
         self.nt = nt
-        self.request = nt.get_string_topic("/Checkout/Request").publish(ntcore.PubSubOptions(send_all=True))
+        every = ntcore.PubSubOptions(send_all=True)
+        self.request = nt.get_string_topic("/Checkout/Request").publish_ex(sends, {}, every)
         self.count = 0
 
     def read(self, name):
@@ -519,15 +547,17 @@ class Dashboard:
 
 
 class TestOnNetworkTables:
-    def start(self, nt, folder=None):
+    def start(self, nt, folder=None, sends="json"):
         self.now = 0.0
         checkout = Checkout(folder, instance=nt, clock=lambda: self.now)
         checkout.add(nested())
         checkout.periodic(enabled=False)
-        return Dashboard(nt, checkout)
+        return Dashboard(nt, checkout, sends)
 
-    def test_a_run(self, nt):
-        dashboard = self.start(nt)
+    @pytest.mark.parametrize("sends", ["json", "string"])
+    def test_a_run(self, nt, sends):
+        """raptaboard's requests have the type "json"; another dashboard may send plain strings."""
+        dashboard = self.start(nt, sends=sends)
         assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == 1
         assert dashboard.read("Lists/after") == nested().to_dict()
         assert dashboard.read("Lists/hood")["title"] == "Hood"
