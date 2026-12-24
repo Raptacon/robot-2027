@@ -1,5 +1,5 @@
 """
-Build raptaboard pages (dashboard tabs and Stream Deck keys) from robot code.
+Build raptaboard pages (dashboard tabs and Stream Deck keys) and checkout checklists from robot code.
 
 A page is ordinary Python, so a loop can make one row per swerve module, and
 a mistake (a misspelled setting, two widgets on top of each other) fails in
@@ -21,9 +21,22 @@ Example:
     >>> page.save("flywheel.json")  # doctest: +SKIP
 
 Then in raptaboard use Open (Ctrl+O) and pick ``flywheel.json``.
+
+A checklist takes the pit crew through checking the robot, one step at a time.
+Some steps ask a person, and some the robot decides by watching its sensors:
+
+    >>> from raptaboard_robot import Checklist, beam_break
+    >>> after_match = Checklist("after-match", "After match", when="match")
+    >>> after_match.confirm("look", "Nothing loose or bent")
+    >>> after_match.watch("beam", "Block the feeder's beam", beam_break(lambda: False), ask="Does it show broken?")
+
+``raptaboard_robot/checkout.py`` puts them on the dashboard (raptaboard 0.8.0
+shows them), ``raptaboard_robot/checks.py`` has every check.
 """
 
 from raptaboard_robot.catalog import PageError
+from raptaboard_robot.checklists import Checklist, ChecklistError
+from raptaboard_robot.checks import beam_break, moved, pressed, seen, within
 from raptaboard_robot.deck import choices, hold_key, set_key, step, toggle_key
 from raptaboard_robot.pages import Layout, Page
 from raptaboard_robot.widgets import (
@@ -46,10 +59,13 @@ from raptaboard_robot.widgets import (
 )
 
 __all__ = [
+    "Checklist",
+    "ChecklistError",
     "Layout",
     "Page",
     "PageError",
     "Widget",
+    "beam_break",
     "camera",
     "choices",
     "command",
@@ -60,8 +76,11 @@ __all__ = [
     "label",
     "light",
     "line",
+    "moved",
     "number",
     "pid",
+    "pressed",
+    "seen",
     "set_key",
     "slider",
     "step",
@@ -70,4 +89,5 @@ __all__ = [
     "toggle_button",
     "toggle_key",
     "widget",
+    "within",
 ]
