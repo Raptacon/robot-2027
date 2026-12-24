@@ -1,0 +1,259 @@
+"""
+Pages: a dashboard tab, and its Stream Deck keys, made by code.
+
+:meth:`Page.row` places widgets left to right, and the next row goes below.
+:meth:`Page.save` writes a layout file for raptaboard to open.
+
+Example:
+    >>> from raptaboard_robot.pages import Page
+    >>> from raptaboard_robot.widgets import light, number
+    >>> page = Page("arms", "Arms")
+    >>> for side in ("left", "right"):
+    ...     page.row(light(f"/Telemetry/{side}/connected"), number(f"/Telemetry/{side}/angle_rad", unit="rad"))
+    >>> [(w.title, at) for w, at in page.placed]
+    [('connected', (0, 0)), ('angle_rad', (1, 0)), ('connected', (0, 1)), ('angle_rad', (1, 1))]
+"""
+
+import json
+import re
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+from raptaboard_robot.catalog import DECKS, PageError
+from raptaboard_robot.widgets import Widget
+
+CELL = 128.0
+"""One grid cell in a layout file, pixels."""
+
+Placed = tuple[Widget, tuple[float, float]]
+"""A widget and the (column, row) of its top left corner."""
+
+Key = Widget | Iterable[Widget]
+"""One key, or several made together, as ``choices`` does."""
+
+
+def _overlaps(at: tuple[float, float], size: tuple[float, float], other: tuple[float, float], other_size) -> bool:
+    # A tiny gap is allowed for, as opened files can have fractions of a cell.
+    return all(at[i] + size[i] > other[i] + 1e-6 and other[i] + other_size[i] > at[i] + 1e-6 for i in (0, 1))
+
+
+def _deck_size(model: str) -> tuple[int, int]:
+    if model not in DECKS:
+        raise PageError(f"There is no Stream Deck model {model!r}, only: {', '.join(DECKS)}.")
+    return DECKS[model]
+
+
+def _arrange(keys: list[Widget], columns: int, rows: int) -> list[Placed] | None:
+    """Put each key in the first free place, along each row from the top left. None if they don't fit."""
+    placed: list[Placed] = []
+
+    def fits(key: Widget, at: tuple[float, float]) -> bool:
+        width, height = key.key_size()
+        inside = at[0] + width <= columns and at[1] + height <= rows
+        return inside and not any(_overlaps(at, (width, height), other_at, w.key_size()) for w, other_at in placed)
+
+    # Keys placed by hand first, so the others go round them.
+    for key in sorted(keys, key=lambda k: k.at is None):
+        places = [key.at] if key.at is not None else [(c, r) for r in range(rows) for c in range(columns)]
+        at = next((place for place in places if fits(key, place)), None)
+        if at is None:
+            return None
+        placed.append((key, at))
+    return placed
+
+
+class Page:
+    """One tab on the dashboard, with its Stream Deck keys.
+
+    Args:
+        id: A short name for files and topics: small letters, digits and ``-``.
+        title: The tab's name.
+
+    Attributes:
+        placed: Every widget so far and its (column, row).
+        decks: The arranged keys for each Stream Deck model.
+    """
+
+    def __init__(self, id: str, title: str) -> None:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", id):
+            raise PageError(f"Page id {id!r} can only have small letters, digits and '-' (64 at most).")
+        if not title.strip():
+            raise PageError("A page needs a title.")
+        self.id = id
+        self.title = title
+        self.placed: list[Placed] = []
+        self.decks: dict[str, list[Placed]] = {}
+
+    def _place(self, widget: Widget, at: tuple[float, float]) -> None:
+        for other, other_at in self.placed:
+            if _overlaps(at, widget.page_size(), other_at, other.page_size()):
+                raise PageError(
+                    f"{self.title}: {widget.title!r} at {at} is on top of {other.title!r} at {other_at}. "
+                    "Move one, or make it smaller."
+                )
+        self.placed.append((widget, at))
+
+    def row(self, *widgets: Widget) -> None:
+        """Add widgets left to right, below everything already on the page.
+
+        A widget made with ``at`` goes to that place instead.
+
+        Args:
+            widgets: The widgets, from the left.
+
+        Raises:
+            PageError: If two widgets would overlap.
+        """
+        top = max((at[1] + w.page_size()[1] for w, at in self.placed), default=0)
+        column = 0
+        for widget in widgets:
+            if widget.at is not None:
+                self._place(widget, widget.at)
+            else:
+                self._place(widget, (column, top))
+                column += widget.page_size()[0]
+
+    def deck(self, *keys: Key, models: Iterable[str] | None = None) -> None:
+        """Set the page's Stream Deck keys, the most important first.
+
+        They are arranged for each model. On a deck that is too small, keys
+        made with ``optional=True`` are left off, the last ones first.
+
+        Args:
+            keys: The keys. A list, such as ``choices`` makes, adds all of its keys.
+            models: Only these models, such as ``["mk2", "xl"]``. Left out, every model.
+
+        Raises:
+            PageError: If the keys that aren't optional don't fit on a model.
+        """
+        every: list[Widget] = []
+        for key in keys:
+            every.extend([key] if isinstance(key, Widget) else key)
+        if not every:
+            raise PageError(f"{self.title}: deck needs at least one key.")
+        arranged: dict[str, list[Placed]] = {}
+        for model in DECKS if models is None else models:
+            columns, rows = _deck_size(model)
+            left = list(every)
+            while (placed := _arrange(left, columns, rows)) is None:
+                last = next((i for i in reversed(range(len(left))) if left[i].optional), None)
+                if last is None:
+                    raise PageError(
+                        f"{self.title}: the keys don't fit on the {model} Stream Deck ({columns} by {rows} keys). "
+                        "Make some optional=True, or list the models to use with models=[...]."
+                    )
+                del left[last]
+            arranged[model] = placed
+        self.decks.update(arranged)
+
+    def deck_for(self, model: str, *keys: Key) -> None:
+        """Set one Stream Deck model's keys, in place of what :meth:`deck` arranged for it.
+
+        Use ``at=(column, row)`` on a key to choose its place.
+
+        Args:
+            model: The model, such as ``"xl"``.
+            keys: The keys.
+        """
+        self.deck(*keys, models=[model])
+
+    def tabs(self) -> list[dict[str, Any]]:
+        """The page as tabs of a layout file: the page, then one for each Stream Deck model."""
+        page = _tab(self.title, [(w, at, w.page_size()) for w, at in self.placed])
+        decks = [
+            _tab(f"Deck: {self.title} ({model})", [(w, at, w.key_size()) for w, at in keys])
+            | {"deck": {"model": model}}
+            for model, keys in self.decks.items()
+        ]
+        return [page, *decks]
+
+    def save(self, path: str | Path) -> None:
+        """Write the page as a layout file. An existing file is replaced.
+
+        Args:
+            path: The file, such as ``"flywheel.json"``.
+        """
+        Layout(self).save(path)
+
+    @classmethod
+    def from_file(cls, path: str | Path, id: str, tab: str | None = None) -> "Page":
+        """Start a page from a tab arranged by hand in raptaboard and saved.
+
+        Code can still add rows and keys. The file's Stream Deck tabs aren't read.
+
+        Args:
+            path: The layout file.
+            id: The page's id.
+            tab: The tab's name. It can be left out if the file has only one.
+
+        Raises:
+            PageError: If the file isn't a layout, or it isn't clear which tab to use.
+        """
+        try:
+            layout = json.loads(Path(path).read_text(encoding="utf-8"))
+            tabs = {t["name"]: t["grid_layout"] for t in layout["tabs"] if "deck" not in t}
+            if tab is None and len(tabs) == 1:
+                tab = next(iter(tabs))
+            if tab not in tabs:
+                raise PageError(f"{path}: choose a tab with tab=..., one of: {', '.join(tabs)}.")
+            page = cls(id, tab)
+            cell = layout.get("grid_size", CELL)
+            grid = tabs[tab]
+            if grid.get("layouts"):
+                raise PageError(f"{path}: {tab!r} has a Group or List Layout, which a page can't have yet.")
+            for w in grid["containers"]:
+                size = (w["width"] / cell, w["height"] / cell)
+                at = (w["x"] / cell, w["y"] / cell)
+                page._place(Widget(w["type"], w["title"], w.get("properties", {}), size), at)
+        except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
+            raise PageError(f"{path} isn't a raptaboard layout file: {error!r}") from error
+        return page
+
+
+def _tab(name: str, widgets: list[tuple[Widget, tuple[float, float], tuple[float, float]]]) -> dict[str, Any]:
+    containers = [
+        {
+            "title": w.title,
+            "x": at[0] * CELL,
+            "y": at[1] * CELL,
+            "width": size[0] * CELL,
+            "height": size[1] * CELL,
+            "type": w.kind,
+            "properties": w.settings,
+        }
+        for w, at, size in widgets
+    ]
+    return {"name": name, "grid_layout": {"layouts": [], "containers": containers}}
+
+
+class Layout:
+    """Several pages in one layout file.
+
+    Args:
+        pages: The pages, in tab order.
+
+    Raises:
+        PageError: If two pages have the same id or title.
+    """
+
+    def __init__(self, *pages: Page) -> None:
+        for what in ("id", "title"):
+            names = [getattr(page, what) for page in pages]
+            twice = next((name for name in names if names.count(name) > 1), None)
+            if twice is not None:
+                raise PageError(f"Two pages have the {what} {twice!r}.")
+        self.pages = pages
+
+    def to_dict(self) -> dict[str, Any]:
+        """The layout file's contents."""
+        tabs = [tab for page in self.pages for tab in page.tabs()]
+        return {"version": 1.0, "grid_size": int(CELL), "tabs": tabs}
+
+    def save(self, path: str | Path) -> None:
+        """Write the layout file. An existing file is replaced.
+
+        Args:
+            path: The file, such as ``"pit.json"``.
+        """
+        Path(path).write_text(json.dumps(self.to_dict(), indent=2, allow_nan=False) + "\n", encoding="utf-8")

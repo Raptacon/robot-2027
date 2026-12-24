@@ -108,6 +108,10 @@ Shared data model (`utils/controller/model.py`) defines `ActionDefinition`, `Con
 
 Swerve translation axes are `raw` in the YAML on purpose: per-axis shaping makes a square deadband and bends diagonals, so the teleop drive command shapes the stick vector's length (radial deadband, curve, slew) instead. Rotation uses the normal pipeline.
 
+### raptaboard pages (`raptaboard_robot/`)
+
+`raptaboard_robot/` builds raptaboard tabs and Stream Deck keys from Python (`Page.row`, `Page.deck`, `Page.save` writes a layout file raptaboard opens). It imports nothing else from this repo, so other teams can copy it; keep it that way. Widget types, settings and deck sizes are checked against `catalog.json`, written by `raptaboard-cli widgets --json` (from raptaboard 0.8.0), so mistakes fail in tests. Pages for this robot live with the code they serve: `commands/drive/zeroing_page.py` is the first (`python -m commands.drive.zeroing_page <file>`), and `tests/test_zeroing_page.py` checks its topics exist on the simulated robot; do the same for new pages. A plain tunable's topic is `/Tunables/<name>`; only a `Selectable`'s pick is at `<name>/selected/tune`. Showing pages from a running robot, and checkout checklists, come next (raptaboard's `docs/checklists.md`).
+
 ### Examples (`examples/`)
 Stand-alone example robots, each with its own `robot.py`. The `*-sysid` examples are references for the shared SysId tool planned in `utils/sysid/`.
 
