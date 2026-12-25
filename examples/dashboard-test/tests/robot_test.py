@@ -528,7 +528,8 @@ def test_the_sample_checklist_can_be_finished():
     from sample_checklists import sample_checklist
 
     now = 0.0
-    run = Run(sample_checklist(lambda: now), number=1, by="Sam", now=now)
+    connected, enabled = False, True
+    run = Run(sample_checklist(lambda: connected, lambda: enabled, lambda: now), number=1, by="Sam", now=now)
     entered = {"resting": 12.7, "battery": "Red 2", "remember": "New bumper"}
     failed = []
     while run.phase != "finished":
@@ -542,6 +543,12 @@ def test_the_sample_checklist_can_be_finished():
             run.answer(request | {"action": "enter", "value": entered[step.id]}, now=now)
         elif run.phase == "judging" or step.kind == "confirm":
             run.answer(request | {"action": "pass"}, now=now)
+        elif step.id in ("connect", "disable"):
+            # They wait for the Driver Station, and nobody has to say so.
+            run.update(now + 1.0)
+            assert run.place.step is step
+            connected, enabled = True, step.id != "disable"
+            now += 1.0
         now += 0.02
         run.update(now)
     assert run.state()["result"] == "pass"

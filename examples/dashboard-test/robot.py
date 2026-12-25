@@ -48,4 +48,4 @@ class MyRobot(wpilib.TimedRobot):
         self.cameras.periodic(now_s, robot, others)
         commands2.CommandScheduler.get_instance().run()
         self.systemcore.periodic()
-        self.checkout.periodic(enabled=self.is_enabled())
+        self.checkout.periodic(enabled=self.is_enabled(), connected=wpilib.RobotState.is_ds_attached())

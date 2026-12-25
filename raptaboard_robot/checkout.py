@@ -105,6 +105,9 @@ class Checkout:
     def offer(self, checklist: Checklist) -> None:
         """Suggest starting a list, after a match for example. The dashboard shows a notice; nobody has to.
 
+        Does nothing while a run is going on: a list with a step to disable the
+        robot shouldn't have itself suggested again.
+
         Args:
             checklist: A list that was added.
 
@@ -113,7 +116,8 @@ class Checkout:
         """
         if self._lists.get(checklist.id) is not checklist:
             raise ChecklistError(f"Add the checklist {checklist.title!r} before offering it.")
-        self._offer = checklist.id
+        if not self._going():
+            self._offer = checklist.id
 
     def periodic(self, *, enabled: bool) -> None:
         """Take the operator's answers and look at the step's check. Call this every loop.

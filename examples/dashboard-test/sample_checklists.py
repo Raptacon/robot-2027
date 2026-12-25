@@ -11,6 +11,10 @@ someone at the robot did what the step says. Some fail on the first try, so
 - **Intake sensor:** stuck on for the first try, as a cut wire can look.
 - **Wheel:** never turns on the first try, so the step runs out of time.
 
+The two steps near the end are real: connect the Driver Station, and disable
+the robot. Each passes by itself as soon as robot code sees it, so nobody has
+to tap anything. No step enables the robot, as none runs a motor yet.
+
 Nothing here moves a robot.
 """
 
@@ -23,7 +27,7 @@ from typing import Any
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from raptaboard_robot import Checklist, beam_break, moved, pressed  # noqa: E402
+from raptaboard_robot import Checklist, beam_break, moved, pressed, seen  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 
 BATTERY = "/DashTest/BatteryVoltage"
@@ -85,10 +89,14 @@ def turned(seconds: float, tries: int) -> float:
     return 0.0 if tries % 2 == 1 else max(0.0, seconds - 1.0) / 2.0
 
 
-def sample_checklist(clock: Callable[[], float] = time.monotonic) -> Checklist:
+def sample_checklist(
+    connected: Callable[[], bool], enabled: Callable[[], bool], clock: Callable[[], float] = time.monotonic
+) -> Checklist:
     """The list to start: a check after a match, with two subsystems' lists in it.
 
     Args:
+        connected: Reads whether the Driver Station is connected.
+        enabled: Reads whether the robot is enabled.
         clock: Gives the time (s), for the pretend sensors.
     """
 
@@ -150,6 +158,20 @@ def sample_checklist(clock: Callable[[], float] = time.monotonic) -> Checklist:
     after_match.enter("battery", "Which battery goes in next?", choices=["Red 1", "Red 2", "Blue 1", "Blue 2"])
     after_match.sublist(feeder)
     after_match.sublist(intake)
+    # Robot code keeps the run, so a restart ends it: change the battery before
+    # starting the list, or after it.
+    after_match.watch(
+        "connect",
+        "Power on and connect",
+        seen(connected, "Waiting for the Driver Station", measured=lambda: "connected"),
+        "Passes by itself once the Driver Station is connected, so at once if it already is.",
+    )
+    after_match.watch(
+        "disable",
+        "Disable the robot",
+        seen(lambda: not enabled(), "Disable the robot", measured=lambda: "disabled"),
+        "Passes by itself, so at once if it already is.",
+    )
     after_match.enter("remember", "Anything for the next match?", words=True, skip_reasons=["Nothing to add"])
     return after_match
 
@@ -162,17 +184,20 @@ class SampleCheckout:
     """
 
     def __init__(self, folder: Path) -> None:
-        self.list = sample_checklist()
+        self._connected = False
+        self._was_enabled = False
+        self.list = sample_checklist(lambda: self._connected, lambda: self._was_enabled)
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)
-        self._was_enabled = False
 
-    def periodic(self, *, enabled: bool) -> None:
+    def periodic(self, *, enabled: bool, connected: bool) -> None:
         """Keep the run going. Call this every loop.
 
         Args:
             enabled: Whether the robot is enabled.
+            connected: Whether the Driver Station is connected.
         """
+        self._connected = connected
         if self._was_enabled and not enabled:
             self.checkout.offer(self.list)
         self._was_enabled = enabled

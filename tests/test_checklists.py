@@ -626,6 +626,11 @@ class TestOnNetworkTables:
         dashboard.checkout.periodic(enabled=False)
         assert dashboard.read("State")["offer"] == {"list": "after"}
         assert "offer" not in dashboard.begin()
+        # Not while a run is going on, nor once it's over because of that.
+        dashboard.checkout.offer(dashboard.checkout._lists["after"])
+        assert dashboard.tap("end", run=1, path=["after"], step="look", **{"try": 1})["phase"] == "finished"
+        dashboard.checkout.periodic(enabled=False)
+        assert "offer" not in dashboard.read("State")
 
     def test_two_lists_with_one_id(self, nt):
         dashboard = self.start(nt)
