@@ -30,11 +30,19 @@ Nothing here moves a robot.
 import sys
 import time
 from collections.abc import Callable
+from importlib.metadata import version
 from pathlib import Path
 
 import ntcore
 import wpilib
-from wpilib.simulation import DIOSim, QuadratureEncoderSim
+
+try:
+    from wpilib.simulation import DIOSim, QuadratureEncoderSim
+except ImportError as error:
+    raise ImportError(
+        "This example needs the RobotPy 2027 beta, in a Python environment of its own. This one has "
+        f"wpilib {version('wpilib')}, maybe the main robot's. How to make one is at the top of this folder's robot.py."
+    ) from error
 
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
 sys.path.append(str(Path(__file__).parent.parent.parent))

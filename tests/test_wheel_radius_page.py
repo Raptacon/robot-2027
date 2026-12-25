@@ -73,7 +73,7 @@ def test_every_topic_is_on_the_robot_and_the_result_stays(control, robot, networ
         assert network.get_entry(f"{RESULTS}/status").get_string("") == "Measuring"
         assert network.get_entry(f"{RESULTS}/turned_deg").get_double(0) > 90
         for corner in robot.drivetrain.config.corners:
-            radius_m = network.get_entry(f"{RESULTS}/{corner.name}_m").get_double(0)
+            radius_m = network.get_entry(f"{RESULTS}/wheels_m/{corner.name}").get_double(0)
             assert radius_m == pytest.approx(CONFIG.wheel_radius_m, rel=0.02)
         hold_a(stick, False)
         step(0.5)

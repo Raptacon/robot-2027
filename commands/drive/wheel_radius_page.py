@@ -31,16 +31,19 @@ RESULTS = "/Telemetry/Characterization/WheelRadius"
 """Where the test writes its readings (``commands/drive/characterization.py``)."""
 
 
-def wheel_radius_page(corners: Sequence[str]) -> Page:
+def wheel_radius_page(corners: Sequence[str], config_radius_m: float = 0.0508) -> Page:
     """Build the page.
 
     Args:
         corners: The corners' names, such as ``"frontLeft"``, in the order to show them.
+        config_radius_m: The wheel radius in the config file, meters. The
+            graph shows from 10% below it to 5% above, so wheels that agree
+            look like one line and a bad one stands out.
 
     Returns:
         The page, for ``CharacterizationChooser.add`` or to save.
     """
-    first, *others = [f"{RESULTS}/{corner}_m" for corner in corners]
+    first, *others = [f"{RESULTS}/wheels_m/{corner}" for corner in corners]
     page = Page("wheel-radius", "Wheel radius")
     page.row(
         label("On carpet: enable Utility, hold A until it stops", size=(4, 1)),
@@ -54,11 +57,13 @@ def wheel_radius_page(corners: Sequence[str]) -> Page:
             title="Each wheel's radius (m): the lines should level out and agree",
             size=(5, 2),
             time_displayed=30.0,
+            min_value=round(config_radius_m * 0.90, 4),
+            max_value=round(config_radius_m * 1.05, 4),
         ),
         number(f"{RESULTS}/radius_m", 5, unit="m", title="Measured", size=(2, 1), at=(7, 1)),
         number(f"{RESULTS}/config_m", 5, unit="m", title="In the config file", size=(2, 1), at=(7, 2)),
     )
-    page.row(*[number(f"{RESULTS}/{corner}_m", 5, unit="m", title=corner, size=(2, 1)) for corner in corners])
+    page.row(*[number(f"{RESULTS}/wheels_m/{corner}", 5, unit="m", title=corner, size=(2, 1)) for corner in corners])
     return page
 
 
@@ -67,5 +72,6 @@ if __name__ == "__main__":
 
     if len(sys.argv) != 2:
         sys.exit("Usage: python -m commands.drive.wheel_radius_page <file to write>")
-    wheel_radius_page([corner.name for corner in load_robot_config().corners]).save(sys.argv[1])
+    config = load_robot_config()
+    wheel_radius_page([corner.name for corner in config.corners], config.wheel_radius_m).save(sys.argv[1])
     print(f"Wrote {sys.argv[1]}. Open it in raptaboard.")

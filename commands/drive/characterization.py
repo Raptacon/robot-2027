@@ -256,10 +256,11 @@ class WheelRadiusCharacterization(commands2.Command):
             self._start_distances = [m.distance_m for m in self.drivetrain.modules]
             self._table.log("status", "Measuring")
         if self._start_heading is not None:
-            self._table.log("turned_deg", math.degrees(self._turned_rad()))
+            # The last loop goes a little past the full turn.
+            self._table.log("turned_deg", math.degrees(min(self._turned_rad(), self.turns * math.tau)))
             if self._turned_rad() >= self.MIN_TURNED_RAD:
                 for name, radius_m in self._radii_m().items():
-                    self._table.log(f"{name}_m", radius_m)
+                    self._table.log(f"wheels_m/{name}", radius_m)
 
     def is_finished(self) -> bool:
         if self._start_heading is None:
@@ -453,6 +454,7 @@ def register_swerve(chooser: CharacterizationChooser, drivetrain: Drivetrain) ->
     chooser.add("Drive feedforward (slow)", slow.quasistatic(True))
     chooser.add_settings(slow.tunable)
     corners = [corner.name for corner in drivetrain.config.corners]
-    chooser.add("Wheel radius", WheelRadiusCharacterization(drivetrain), page=wheel_radius_page(corners))
+    radius_page = wheel_radius_page(corners, drivetrain.config.wheel_radius_m)
+    chooser.add("Wheel radius", WheelRadiusCharacterization(drivetrain), page=radius_page)
     chooser.add("Steer step test", SteerStepTest(drivetrain))
     return tests

@@ -10,6 +10,7 @@ import tunables
 import wpilib
 
 from commands.drive.bindings import bind_driver_controls, bind_test_controls
+from commands.drive.characterization_page import characterization_page
 from commands.drive.zeroing_page import zeroing_page
 from config.loader import load_robot_config
 from subsystem.drivetrain.drivetrain import Drivetrain
@@ -66,7 +67,8 @@ class MyRobot(commands2.TimedCommandRobot):
         self.teleop = bind_driver_controls(self.inputs, self.drivetrain)
         # Test mode: hold A to run the test picked on the Characterization chooser.
         self.characterization = bind_test_controls(self.inputs, self.drivetrain)
-        # One of raptaboard's Robot pages. It only shows readings and starts the calibration.
+        # raptaboard's Robot pages. Neither moves anything: one picks a test and one shows the encoders.
+        characterization_page().publish()
         zeroing_page([corner.name for corner in self.robot_config.corners]).publish()
 
     def drivetrainInit(self) -> Drivetrain:
