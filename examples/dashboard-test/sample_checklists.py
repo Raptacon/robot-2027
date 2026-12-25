@@ -39,9 +39,6 @@ from raptaboard_robot import Checklist, beam_break, moved, pressed, seen  # noqa
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 from raptaboard_robot.run import Run  # noqa: E402
 
-BATTERY = "/DashTest/BatteryVoltage"
-"""The pretend battery's topic, to show beside a step."""
-
 PRETEND_HANDS = "/DashTest/PretendHands"
 """Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
 
@@ -259,7 +256,12 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
     )
     after_match.confirm("loose", "Nothing loose or bent", "Walk round the robot. Look at the bumpers, belts and wires.")
     after_match.enter(
-        "resting", "Battery's resting voltage", "From the battery beak.", unit="V", low=0, high=15, live=[BATTERY]
+        "resting",
+        "Battery's resting voltage",
+        "Unplug the battery and read it from the battery beak.",
+        unit="V",
+        low=0,
+        high=15,
     )
     after_match.watch(
         "connect",
