@@ -9,8 +9,6 @@ the wheels really point the right way is checked on blocks with the module
 check in test mode.
 
 The single module uses CAN IDs 15 to 17, which are reserved for tests.
-Phoenix 6 and NavX have no RobotPy 2027 builds yet, so those tests are
-skipped there.
 """
 
 import dataclasses
@@ -19,6 +17,8 @@ import time
 
 import pytest
 import rev
+from wpilib.simulation import step_timing
+from wpimath import DCMotor
 
 from commands.drive.module_check import HOLD_S, STEPS_DEG, ModuleCheck
 from config.robots.swerve_test_bot import CONFIG
@@ -27,10 +27,7 @@ from subsystem.drivetrain.io.gyro_io_onboard import YawUnwrapper
 from subsystem.drivetrain.io.module_io import ModuleInputs
 from subsystem.drivetrain.io.module_io_spark import ModuleIOSpark, drive_config, steer_config
 
-try:
-    from wpimath import DCMotor
-except ImportError:  # RobotPy 2027
-    from wpimath import DCMotor  # pyright: ignore[reportAttributeAccessIssue]
+pytestmark = pytest.mark.usefixtures("paused_time")
 
 TEST_CORNER = dataclasses.replace(CONFIG.corners[0], drive_can_id=15, steer_can_id=16, encoder_can_id=17)
 
@@ -49,11 +46,13 @@ class TestSparkModule:
 
     def test_drive_counts_in_meters(self, spark_module):
         io, drive_sim, _ = spark_module
-        before = ModuleInputs()
-        io.update_inputs(before)
         rpm_for_1_mps = 60.0 / CONFIG.drive_m_per_motor_rot  # the SPARK MAX counts motor RPM
-        for _ in range(50):  # 1 m/s for 1 s
-            drive_sim.iterate(rpm_for_1_mps, 12.0, 0.02)
+        drive_sim.iterate(rpm_for_1_mps)
+        before = ModuleInputs()
+        io.update_inputs(before)  # asking for a value turns its report on, about 0.1 s later
+        step_timing(0.2)  # already moving steadily, so both readings are equally late
+        io.update_inputs(before)
+        step_timing(1.0)  # 1 m/s for 1 s
         after = ModuleInputs()
         io.update_inputs(after)
         assert after.drive_position_m - before.drive_position_m == pytest.approx(1.0, rel=1e-3)
@@ -63,19 +62,27 @@ class TestSparkModule:
         io, _, _ = spark_module
         inputs = ModuleInputs()
         io.reset_steer_angle(1.0)
+        step_timing(0.05)  # the SPARK MAX reports its encoder every 20 ms
         io.update_inputs(inputs)
         assert inputs.steer_angle_rad == pytest.approx(1.0, abs=1e-6)
         io.reset_steer_angle(4.0)  # past pi: reads as 4 - 2 pi
+        step_timing(0.05)
         io.update_inputs(inputs)
         assert inputs.steer_angle_rad == pytest.approx(4.0 - math.tau, abs=1e-6)
 
     def test_setpoints_are_in_our_units(self, spark_module):
-        io, drive_sim, steer_sim = spark_module
+        io, _, _ = spark_module
+        loops = io.drive.get_closed_loop_controller(), io.steer.get_closed_loop_controller()
+        for loop in loops:
+            loop.get_setpoint()  # asking turns its report on
+        step_timing(0.2)
         io.set_drive_velocity(2.5, feedforward_volts=3.0)
         io.set_steer_angle(-0.7)
+        step_timing(0.05)
         # The SPARK MAX takes motor RPM and motor rotations; ModuleIOSpark converts from our units.
-        assert drive_sim.get_setpoint() == pytest.approx(2.5 / CONFIG.drive_m_per_motor_rot * 60.0)
-        assert steer_sim.get_setpoint() == pytest.approx(-0.7 / CONFIG.preset.steer_rad_per_motor_rot)
+        drive, steer = (loop.get_setpoint().get() for loop in loops)
+        assert drive == pytest.approx(2.5 / CONFIG.drive_m_per_motor_rot * 60.0)
+        assert steer == pytest.approx(-0.7 / CONFIG.preset.steer_rad_per_motor_rot)
 
 
 class TestSparkSettings:

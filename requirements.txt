@@ -1,4 +1,4 @@
-# RobotPy 2027 alpha (SystemCore), Python 3.12-3.15. Install with:
+# RobotPy 2027 beta (SystemCore), Python 3.12-3.15. Install with:
 #   pip install --pre -r requirements.txt
 # Linux needs glibc 2.41+ (Debian 13 / Ubuntu 25.04 or newer) for the
 # 2027 native wheels; Ubuntu 24.04 cannot install them.
@@ -18,11 +18,10 @@ wheel
 pdoc
 
 #FRC-specific packages
-robotpy[all]==2027.0.0a8
-robotpy-rev==2027.*
+robotpy[all]==2027.1.0b1
+robotpy-rev==2027.0.0b1
 photonlibpy==2027.*
-# CTRE's SystemCore pre-releases are numbered 26.5x/26.7x, not 2027
-phoenix6>=26.50.0a1,<27
+phoenix6==27.0.0b1
 
 #macOS sim controller support (GLFW cannot read Xbox/PS controllers on macOS)
 pysdl2; sys_platform == "darwin"

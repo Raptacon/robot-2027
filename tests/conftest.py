@@ -32,6 +32,17 @@ def pytest_runtest_logreport(report):
     print(f"\n::error title={title} ({report.when})::{text}", flush=True)
 
 
+def pytest_collectreport(report):
+    """Say why a test file didn't load. In a robot test's own process, nothing else would show it."""
+    if report.failed:
+        print(f"\nCouldn't load {report.nodeid}:\n{report.longreprtext}", file=sys.stderr, flush=True)
+
+
+def pytest_keyboard_interrupt(excinfo):
+    """Say where a test run was interrupted, for the same reason."""
+    print(f"\nInterrupted:\n{excinfo.getrepr()}", file=sys.stderr, flush=True)
+
+
 @atexit.register
 def _force_exit():
     sys.stdout.flush()

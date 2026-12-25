@@ -3,12 +3,14 @@ The swerve drivetrain's physics, connected to the vendor simulators.
 
 What it does, every time it is stepped:
 
-1. Reads the volts each SPARK MAX is applying (``rev.SparkMaxSim``), after
-   the controller's own speed or angle loop has run with the gains from the
-   robot config.
+1. Tells each SPARK MAX's simulator (``rev.SparkMaxSim``) how fast its motor
+   turns, so its encoder counts, and gets back the volts it is applying.
+   REV's simulator runs the controller's own speed or angle loop, with the
+   gains from the robot config, as simulated time goes by.
 2. Moves each motor's :class:`~sim.motor_plant.MotorPlant` with those volts,
-   in 1 ms steps (a SPARK MAX runs its loop at 1 kHz).
-3. Tells each SPARK MAX how fast its motor turned, so its encoder counts.
+   in 1 ms steps.
+3. Step it often (:data:`PERIOD_S`): the volts only change between steps, and
+   a steer motor gets up to speed in about 10 ms.
 4. Works out how the robot really moved from each wheel's real speed and
    angle, and writes that to the CANcoders and the gyro.
 5. Sags the battery voltage from the current the motors draw.
@@ -30,7 +32,8 @@ Example:
 
         drivetrain = build_drivetrain(CONFIG)
         physics = SwervePhysics(drivetrain, corners={"frontLeft": CornerSim(initial_angle_rad=1.0)})
-        physics.step(0.02)  # 20 ms of physics
+        step_timing(PERIOD_S)  # REV's simulator runs the SPARK MAXes
+        physics.step(PERIOD_S)  # the motors, wheels and sensors follow
         drivetrain.periodic()  # the robot code reads the simulated sensors
         physics.true_pose  # where the robot really is
 """
@@ -41,7 +44,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import rev
-from wpilib.simulation import BatterySim, RoboRioSim
+from wpilib.simulation import BatterySim, SystemcoreSim
 
 from config.module_presets import ModulePreset
 from config.robot_config import RobotConfig, wrap_rotations
@@ -53,7 +56,10 @@ from wpilib.simulation import OnboardIMUSim
 from wpimath import DCMotor
 
 SUBSTEP_S = 0.001
-"""Physics step, seconds. A SPARK MAX runs its control loop every 1 ms."""
+"""Physics step, seconds."""
+
+PERIOD_S = 0.002
+"""How often to call :meth:`SwervePhysics.step`, seconds of simulated time."""
 
 DRIVE_TAU_S = 0.15
 """How quickly a drive motor reaches a new speed (kA / kV), seconds, robot weight included.
@@ -128,21 +134,19 @@ class _ModulePhysics:
             STEER_TAU_S,
         )
         self.steer.position = corner_sim.initial_angle_rad / self.true_steer_rad_per_rot
+        self.drive_volts = 0.0
+        self.steer_volts = 0.0
         self.write_encoder()
 
-    def substep(self, vbus: float, dt_s: float) -> None:
-        """Run both motors for one short step at battery voltage ``vbus``."""
-        self.drive.step(self.drive_sim.get_applied_output() * vbus, dt_s)
-        self.steer.step(self.steer_sim.get_applied_output() * vbus, dt_s)
-        # The SPARK MAX simulator wants the speed in its native units: RPM of the motor.
-        _keep_encoder_resets(self.drive_sim)
-        _keep_encoder_resets(self.steer_sim)
-        self.drive_sim.iterate(self.drive.velocity * 60.0, vbus, dt_s)
-        self.steer_sim.iterate(self.steer.velocity * 60.0, vbus, dt_s)
-        # The REV simulator's own current estimate doesn't know our motor
-        # model (it can come back NaN), so report the plant's current instead.
-        self.drive_sim.set_motor_current(self.drive.current_amps)
-        self.steer_sim.set_motor_current(self.steer.current_amps)
+    def substep(self, dt_s: float) -> None:
+        """Run both motors for one short step."""
+        self.drive.step(self.drive_volts, dt_s)
+        self.steer.step(self.steer_volts, dt_s)
+
+    def update_motor_controllers(self) -> None:
+        """Tell the SPARK MAX simulators how fast the motors turn, and get the volts they apply."""
+        self.drive_volts = self.drive_sim.iterate(self.drive.velocity * 60.0)  # RPM of the motor
+        self.steer_volts = self.steer_sim.iterate(self.steer.velocity * 60.0)
 
     def write_encoder(self) -> None:
         """Tell the CANcoder where the wheel really points (before the config offset)."""
@@ -214,6 +218,9 @@ class SwervePhysics:
         self.battery_volts = NOMINAL_VOLTS
         self.true_pose = Pose()
         self.true_heading_rad = 0.0
+        # Our battery model sets the voltage, and REV's simulator follows it.
+        rev.REVSim.auto_write_robot_controller_voltage(False)
+        SystemcoreSim.set_vin_voltage(self.battery_volts)
         self._drift_rad = 0.0
         self._turned_rad = 0.0
         self._sensors(dt_s=0.0)
@@ -221,14 +228,19 @@ class SwervePhysics:
     def step(self, dt_s: float) -> None:
         """Move the simulated robot forward by ``dt_s`` seconds.
 
+        Simulated time has to go by as well, or the SPARK MAXes keep
+        applying the same volts.
+
         Args:
-            dt_s: Time to simulate, seconds (``robotpy sim`` passes about 0.02).
+            dt_s: Time to simulate, seconds, normally :data:`PERIOD_S`.
         """
+        for module in self.modules:
+            module.update_motor_controllers()
         substeps = max(1, round(dt_s / SUBSTEP_S))
         sub_dt = dt_s / substeps
         for _ in range(substeps):
             for module in self.modules:
-                module.substep(self.battery_volts, sub_dt)
+                module.substep(sub_dt)
         self._move_robot()
         self._update_battery()
         self._sensors(dt_s)
@@ -252,7 +264,7 @@ class SwervePhysics:
             return
         currents = [amps for m in self.modules for amps in m.currents_amps]
         self.battery_volts = BatterySim.calculate(currents)
-        RoboRioSim.set_vin_voltage(self.battery_volts)
+        SystemcoreSim.set_vin_voltage(self.battery_volts)
 
     def _sensors(self, dt_s: float) -> None:
         for module in self.modules:
@@ -307,19 +319,6 @@ class _GyroWriter:
     def caught_up(self) -> bool:
         """``True`` once the gyro reports the last heading written to it (the IMU simulator answers straight away)."""
         return True
-
-
-def _keep_encoder_resets(spark_sim: rev.SparkMaxSim) -> None:
-    """Carry an encoder reset from the robot code into the SPARK MAX simulator.
-
-    When the robot code calls ``encoder.set_position()`` (seeding the steer
-    angle, say), REV's simulator changes the encoder reading but keeps
-    counting from its own old position on the next ``iterate()``, which
-    would undo the reset. Copy the new reading into the simulator first.
-    """
-    encoder_position = spark_sim.get_relative_encoder_sim().get_position()
-    if encoder_position != spark_sim.get_position():
-        spark_sim.set_position(encoder_position)
 
 
 def _plant(

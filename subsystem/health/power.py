@@ -9,7 +9,7 @@ import wpilib
 class PowerBlock:
     """Logs the battery and, when one is on the CAN bus, the PDP's voltage, current and channels.
 
-    Logged to ``Health/Power``: ``batteryV``, ``inputV``, ``brownedOut`` and
+    Logged to ``Health/Power``: ``batteryV``, ``brownedOut`` and
     under ``pdp``: ``voltageV``, ``totalCurrentA``, ``temperatureC``,
     ``hasStickyFaults``, ``channelCurrentsA`` (one value per channel),
     ``totalPowerW`` and ``totalEnergyJ``.
@@ -30,7 +30,6 @@ class PowerBlock:
         """Read and log the battery and PDP values once."""
         rc = wpilib.RobotController
         self._table.log_unit("batteryV", rc.get_battery_voltage(), "V")
-        self._table.log_unit("inputV", rc.get_input_voltage(), "V")
         self._table.log("brownedOut", rc.is_browned_out())
         if self._pdp is not None:
             self._log_pdp(self._pdp)

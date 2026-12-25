@@ -70,7 +70,7 @@ class MyRobot(commands2.TimedCommandRobot):
         """Build the drivetrain from the robot config's SPARK MAXes, CANcoders and gyro.
 
         The same code runs in the simulator: there the vendor libraries
-        simulate the devices, and ``physics.py`` moves them (from ``simulation_periodic``).
+        simulate the devices, and ``physics.py`` moves them (see ``simulation_start``).
 
         Returns:
             The :class:`Drivetrain`.
@@ -122,21 +122,21 @@ class MyRobot(commands2.TimedCommandRobot):
     def robot_periodic(self) -> None:
         self.__frameTimingPeriodic()
 
-    def simulation_init(self) -> None:
+    def simulation_start(self) -> None:
         """Simulation only: start the physics that moves the simulated motors, wheels and sensors."""
-        from physics import PhysicsEngine
+        from physics import PERIOD_S, PhysicsEngine
+        from sim.real_time import follow_the_real_clock
         from utils.sim.sdl2_controller_bridge import start_controller_bridge
 
         start_controller_bridge()  # a Mac's Xbox or PlayStation controller (does nothing elsewhere)
         self.sim_field = wpilib.Field2d()
         tunables.publish("Field", self.sim_field)
         self.sim_engine = PhysicsEngine(self.sim_field, self)
+        # Oftener than the robot's own 20 ms loop, as the real motors don't wait for it.
+        self.add_periodic(self.sim_engine.update_sim, PERIOD_S)
+        follow_the_real_clock()  # until REV fixes its simulator
 
-    def simulation_periodic(self) -> None:
-        """Simulation only: move the simulated robot forward one loop."""
-        self.sim_engine.update_sim(wpilib.Timer.get_timestamp(), self.get_period())
-
-    def disabled_init(self) -> None:
+    def disabled_start(self) -> None:
         """This function is called once each time the robot enters Disabled mode."""
         self.__timing.reset_all()
 
@@ -144,21 +144,21 @@ class MyRobot(commands2.TimedCommandRobot):
         """This function is called periodically when disabled"""
         self.__timing.start("userCode")
 
-    def autonomous_init(self) -> None:
+    def autonomous_start(self) -> None:
         self.__timing.reset_all()
 
     def autonomous_periodic(self) -> None:
         """This function is called periodically during autonomous"""
         self.__timing.start("userCode")
 
-    def teleop_init(self) -> None:
+    def teleop_start(self) -> None:
         self.__timing.reset_all()
 
     def teleop_periodic(self) -> None:
         """This function is called periodically during operator control"""
         self.__timing.start("userCode")
 
-    def utility_init(self) -> None:
+    def utility_start(self) -> None:
         """Utility mode (was test mode): hold A to run the test picked on the Characterization chooser.
 
         Nothing moves until A is held, and letting go stops the test. B and
@@ -167,7 +167,7 @@ class MyRobot(commands2.TimedCommandRobot):
         """
         self.__timing.reset_all()
 
-    def utility_exit(self) -> None:
+    def utility_end(self) -> None:
         self.characterization.stop()
 
     def utility_periodic(self) -> None:

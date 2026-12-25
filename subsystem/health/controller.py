@@ -33,10 +33,8 @@ class ControllerBlock:
         rc = wpilib.RobotController
         self._table.log("serialNumber", rc.get_serial_number())
         self._table.log("teamNumber", rc.get_team_number())
-        self._table.log("comments", rc.get_comments())
         self._table.log("systemTimeValid", rc.is_system_time_valid())
         self._table.log("systemActive", rc.is_sys_active())
-        self._table.log("rslOn", rc.get_rsl_state())
         self._table.log_unit("cpuTempC", rc.get_cpu_temp(), "C")
         self._table.log("commsDisableCount", rc.get_comms_disable_count())
 
@@ -48,7 +46,6 @@ class ControllerBlock:
             table.log("rxErrors", can.receive_error_count)
             table.log("txFullCount", can.tx_full_count)
 
-        self._rail.log_unit("voltageV", rc.get_voltage_3v3(), "V")
         self._rail.log_unit("currentA", rc.get_current_3v3(), "A")
         self._rail.log("active", rc.get_enabled_3v3())
         self._rail.log("faultCount", rc.get_fault_count_3v3())
