@@ -19,7 +19,9 @@ Example:
 
 Each check but :func:`seen` also brings a widget to its step, showing what the
 robot reads now: a light for a beam or a switch, a number for the others (for
-:func:`moved`, how far it has moved since the step began).
+:func:`moved`, how far it has moved since the step began). After a number the
+step waits for the operator to tap Next, so there's time to look at it; the
+others go on by themselves. ``acknowledge`` changes that for one step.
 
 Writing your own (most teams never need to): a check is a function that takes
 a :class:`Look` and yields, once a loop, what the operator should do now. It
@@ -100,6 +102,10 @@ class Reading:
     off: str = ""
     unit: str = ""
 
+    def amount(self) -> str:
+        """What a number reads now, as text with its unit. Empty for true and false."""
+        return "" if self.on else _amount(self.read(), self.unit)
+
 
 Watching = Generator[str | Ask, Look, Found]
 """A check that has started."""
@@ -125,7 +131,9 @@ class CheckWithReading:
 
 
 def _amount(value: float, unit: str) -> str:
-    return f"{value:.4g} {unit}".rstrip()
+    text = f"{value:.4g}"
+    # "1.0 turns" reads right, "1 turns" doesn't.
+    return f"{'1.0' if text == '1' and unit else text} {unit}".rstrip()
 
 
 def moved(position: Callable[[], float], *, at_least: float, unit: str = "") -> Check:

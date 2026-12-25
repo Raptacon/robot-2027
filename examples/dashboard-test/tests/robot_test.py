@@ -623,8 +623,10 @@ def test_a_low_battery_fails_the_powered_on_step(free_inputs):
         assert run.phase == "failed" and run.results[-1]["measured"] == "11 V"
         SystemcoreSim.set_vin_voltage(12.6)
         run.answer({"action": "retry", "run": 1, "path": list(run.place.path), "step": "powered", "try": 1}, now=12.0)
-        for loop in range(60):
+        for loop in range(200):
             run.update(12.0 + loop * 0.02)
+        assert (run.place.step.id, run.phase) == ("powered", "judging"), "time to look at the voltage"
+        run.answer({"action": "pass", "run": 1, "path": list(run.place.path), "step": "powered", "try": 2}, now=17.0)
         assert run.place.step.kind == "list", "on to the feeder"
     finally:
         SystemcoreSim.set_vin_voltage(12.0)

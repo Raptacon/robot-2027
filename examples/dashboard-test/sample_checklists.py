@@ -21,7 +21,8 @@ that's 12 V unless you change it.
 
 Two steps need no sensor: connect the Driver Station before the sensors, and disable
 the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
-to tap anything. No step enables the robot, as none runs a motor yet.
+to tap anything. The battery's voltage and the wheel wait for Next once they pass, as
+there's a number to look at. No step enables the robot, as none runs a motor yet.
 
 Nothing here moves a robot.
 """
@@ -114,8 +115,8 @@ def stuck(seconds: float, tries: int) -> bool:
 
 
 def turned(seconds: float, tries: int) -> float:
-    """A wheel's turns: still on odd tries, else half a turn a second from 1 s on."""
-    return 0.0 if tries % 2 == 1 else max(0.0, seconds - 1.0) / 2.0
+    """A wheel's turns: still on odd tries, else half a turn a second from 1 s on, a bit past one turn."""
+    return 0.0 if tries % 2 == 1 else min(max(0.0, seconds - 1.0) / 2.0, 1.25)
 
 
 class SimHands:
@@ -227,7 +228,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "wheel",
         "Turn the intake's wheel by hand",
         moved(sensors.wheel_turns, at_least=1.0, unit="turns"),
-        "A full turn. The pretend hands don't move it on the first try, so it runs out of time.",
+        "A full turn or more, then Next. The pretend hands don't move it on the first try, so it runs out of time.",
         limit_s=30.0,
         # Two at once. The topic is what the check reads: how far since the step began.
         widgets=[

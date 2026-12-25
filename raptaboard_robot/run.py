@@ -248,7 +248,11 @@ class Run:
     def _decide(self, found: Found, now: float) -> None:
         """The robot's check is finished: ask the operator too, or that's the result."""
         verdict = self.place.step.verdict
-        if verdict == "robot" or (verdict == "both" and not found.passed):
+        if found.passed and self.place.step.acknowledge:
+            # The robot is content. The operator looks, or finishes turning, and goes on.
+            self._watching, self._found = None, found
+            self.phase, self.message = "judging", found.measured
+        elif verdict == "robot" or (verdict == "both" and not found.passed):
             # They may have said yes before the check failed.
             self._finish_step(found.passed, now, found, operator=True if self._answered else None)
         elif self._answered:
@@ -261,7 +265,7 @@ class Run:
         self, passed: bool, now: float, found: Found | None = None, operator: bool | None = None, **more: Any
     ) -> None:
         if found is not None:
-            more = {"measured": found.measured, "reason": found.reason} | more
+            more = {"measured": self._measured(found), "reason": found.reason} | more
             if self.place.step.verdict == "both":
                 more["robot"] = "pass" if found.passed else "fail"
         if operator is not None and self.place.step.verdict == "both":
@@ -272,12 +276,26 @@ class Run:
         if passed:
             more.pop("reason", None)
         elif operator is False:
-            more["reason"] = "The operator said no"
+            acknowledging = self.place.step.acknowledge
+            more["reason"] = "The operator said it doesn't work" if acknowledging else "The operator said no"
         self._log(self.place.path, self.place.step, "pass" if passed else "fail", now, **more)
         if passed:
             self._go_on(now)
         else:
             self._rest("failed", more.get("reason", ""))
+
+    def _measured(self, found: Found) -> str:
+        """What the check found, and what it read when the operator went on, if that's different by then."""
+        step = self.place.step
+        if not (step.acknowledge and self.phase == "judging" and step.reading is not None):
+            return found.measured
+        try:
+            at_end = step.reading.amount()
+        except Exception:
+            return found.measured  # It worked when the check looked.
+        if not at_end or f" {at_end} " in f" {found.measured} ":
+            return found.measured
+        return f"{found.measured}, {at_end} at the end"
 
     def _log(self, path: tuple[str, ...], step: Step, result: str, now: float, **more: Any) -> None:
         entry: dict[str, Any] = {
@@ -487,7 +505,7 @@ class Run:
             self._note = note.strip()
 
     def _retry(self, request: dict[str, Any], now: float) -> None:
-        if self.phase == "judging":
+        if self.phase == "judging" and not self.place.step.acknowledge:
             raise Refused("Answer the question first")
         self._start_step(now)
 

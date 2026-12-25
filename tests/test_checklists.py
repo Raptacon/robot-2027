@@ -190,8 +190,67 @@ class TestChecks:
         assert (bench.at, bench.run.message) == (("it", "waiting"), "Move it at least 0.5 turns")
         position.value = 2.4
         bench.wait(0.1)
+        assert (bench.at, bench.run.message) == (("it", "judging"), "moved 0.6 turns")
+        # Still turning: it waits, however long that takes, and keeps where it ended.
+        position.value = 1.75
+        bench.wait(5)
+        assert bench.at == ("it", "judging")
+        bench.tap("pass")
         assert bench.last["result"] == "pass"
-        assert bench.last["measured"] == "moved 0.6 turns"
+        assert bench.last["measured"] == "moved 0.6 turns, 1.25 turns at the end"
+        assert "operator" not in bench.last, "the robot judged it"
+
+    def test_the_operator_can_disagree_or_start_over_before_going_on(self):
+        volts = Sensor(12.0)
+        bench = Bench(one("watch", within(volts, 12.5, tolerance=0.7, for_s=1, unit="V"), limit_s=3))
+        bench.wait(1.1)
+        assert bench.at == ("it", "judging")
+        bench.tap("retry")
+        assert (bench.at, bench.run.results) == (("it", "waiting"), [])
+        bench.wait(1.1)
+        bench.tap("fail")
+        assert bench.at == ("it", "failed")
+        assert (bench.last["reason"], bench.last["try"]) == ("The operator said it doesn't work", 1)
+        # A reading that's lost after it worked doesn't lose the result.
+        bench.tap("retry")
+        bench.wait(1.1)
+        volts.value = None
+        bench.tap("pass")
+        assert (bench.last["result"], bench.last["measured"]) == ("pass", "12 V for 1.0 s")
+
+    def test_which_steps_wait_for_the_operator(self):
+        def step(check, **more):
+            return one("watch", check, **more).steps[0].shown.get("acknowledge")
+
+        turned = moved(lambda: 0.0, at_least=1)
+        assert step(turned) is True
+        assert step(within(lambda: 0.0, 1, tolerance=1)) is True
+        assert step(turned, acknowledge=False) is None
+        assert step(turned, ask="Did it?") is None, "the answer ends it"
+        assert step(seen(lambda: True)) is None
+        assert step(beam_break(lambda: False)) is None
+        assert step(seen(lambda: True), acknowledge=True) is True
+        with pytest.raises(ChecklistError, match="Leave out ask or acknowledge"):
+            step(turned, ask="Did it?", acknowledge=True)
+
+    def test_a_check_without_a_number_can_wait_too(self):
+        beam = Sensor(False)
+        bench = Bench(one("watch", beam_break(beam), acknowledge=True))
+        for beam.value in (True, False):
+            bench.wait(1)
+        assert bench.at == ("it", "judging")
+        said = bench.run.message
+        bench.tap("pass")
+        assert bench.last["measured"] == said == "broken for 1.0 s, then clear"
+
+    def test_a_step_can_go_on_by_itself(self):
+        bench = Bench(one("watch", moved(Sensor(0.0), at_least=0.0, unit="turns"), acknowledge=False))
+        bench.wait(0.1)
+        assert (bench.last["result"], bench.last["measured"]) == ("pass", "moved 0 turns")
+
+    def test_one_reads_right_with_a_unit(self):
+        bench = Bench(one("watch", moved(Sensor(0.0), at_least=1, unit="turns")))
+        assert bench.run.message == "Move it at least 1.0 turns"
 
     def test_moved_never_passes_without_a_number(self):
         position = Sensor(0.0)
@@ -220,7 +279,9 @@ class TestChecks:
         bench.wait(0.8)
         assert bench.at == ("it", "waiting")
         bench.wait(0.4)
-        assert bench.last["measured"].startswith("12.6 for 1.0")
+        assert bench.run.phase == "judging"
+        bench.tap("pass")
+        assert bench.last["measured"] == "12.6 for 1.0 s", "the same at the end, so said once"
 
     def test_seen_with_a_time_limit(self):
         bench = Bench(one("watch", seen(lambda: False, "Plug it in"), limit_s=3))

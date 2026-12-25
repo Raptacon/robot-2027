@@ -111,6 +111,11 @@ class Step:
         return self.shown.get("verdict", "robot")
 
     @property
+    def acknowledge(self) -> bool:
+        """Whether the robot's pass waits for the operator to go on."""
+        return self.shown.get("acknowledge", False)
+
+    @property
     def reading(self) -> Reading | None:
         """What its check reads, if it says."""
         return self.check.reading if isinstance(self.check, CheckWithReading) else None
@@ -240,6 +245,7 @@ class Checklist:
         *,
         ask: str = "",
         verdict: str = "",
+        acknowledge: bool | None = None,
         limit_s: float | None = None,
         live: Iterable[str] = (),
         widgets: Iterable[Widget] | None = None,
@@ -256,6 +262,10 @@ class Checklist:
                 robot's check passes and they say yes.
             verdict: Left out, ``"both"`` with a question and ``"robot"`` without.
                 ``"operator"`` asks once the check is finished, whatever it found.
+            acknowledge: Whether a step that passed waits for the operator to tap Next, so they can
+                look at what was measured or finish what they're doing. False goes on by itself.
+                Left out, a check that measures a number waits (:func:`moved`, :func:`within`) and
+                the others go on. A step with ``ask`` waits for that answer instead.
             limit_s: Fail after this long, seconds, not counting the wait for an answer.
                 Left out, it waits.
             live: Topics to show beside it.
@@ -274,15 +284,22 @@ class Checklist:
             raise ChecklistError(f"{where}: verdict is robot, operator or both, not {verdict!r}.")
         if (verdict == "robot") == bool(ask.strip()):
             raise ChecklistError(f"{where}: verdict {verdict!r} {'has no' if ask.strip() else 'needs an'} ask.")
+        reading = check.reading if isinstance(check, CheckWithReading) else None
+        if acknowledge and verdict != "robot":
+            raise ChecklistError(f"{where}: the answer to ask already ends the step. Leave out ask or acknowledge.")
+        if acknowledge is None:
+            # A number is worth a look. A light or a yes has already said it all.
+            acknowledge = verdict == "robot" and reading is not None and not reading.on
         settings: dict[str, Any] = {}
         if verdict != "robot":
             settings |= {"verdict": verdict, "ask": ask}
+        if acknowledge:
+            settings["acknowledge"] = True
         if limit_s is not None:
             if not 0 < limit_s <= MAX_LIMIT_S:
                 raise ChecklistError(f"{where}: limit_s is more than 0 and at most {MAX_LIMIT_S:g}, not {limit_s}.")
             settings["limit_s"] = limit_s
         if widgets is None:
-            reading = check.reading if isinstance(check, CheckWithReading) else None
             widgets = [] if reading is None else [_reading_widget(reading, f"{READINGS}/{self.id}/{id}")]
         self._add(id, "watch", title, text, live, skip_reasons, settings, check=check, widgets=widgets)
 
