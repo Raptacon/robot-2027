@@ -531,7 +531,7 @@ def test_the_sample_checklist_can_be_finished():
     sensors = SampleSensors()
     hands = SimHands(sensors)
     hands.periodic(None, now)
-    assert sensors.note_seen() and not sensors.lower_blocked(), "only the cut wire reads wrong before its step"
+    assert sensors.note_seen() and not sensors.lower_blocked(), "only the stuck sensor reads wrong before its step"
     connected, enabled = False, True
     run = Run(sample_checklist(sensors, lambda: connected, lambda: enabled), number=1, by="Sam", now=now)
     entered = {"resting": 12.7, "battery": 12, "remember": "New bumper"}
@@ -562,14 +562,36 @@ def test_the_sample_checklist_can_be_finished():
     assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
 
 
-def test_an_input_set_by_hand_in_the_sim_stays():
-    """The script writes only when it wants a change, so a click in the sim's window isn't undone."""
-    from sample_checklists import SampleSensors, SimHands
+def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(tmp_path):
+    import ntcore
+    from raptaboard_robot.run import Run
+    from sample_checklists import PRETEND_HANDS, SampleCheckout
     from wpilib.simulation import DIOSim
 
-    sensors = SampleSensors()
-    hands = SimHands(sensors)
-    hands.periodic(None, 0.0)
-    DIOSim(sensors.lower_beam).set_value(False)
-    hands.periodic(None, 0.02)
+    sample = SampleCheckout(tmp_path)
+    hands = ntcore.NetworkTableInstance.get_default().get_boolean_topic(PRETEND_HANDS).get_entry(False)
+    sensors = sample.sensors
+    lower = DIOSim(sensors.lower_beam)
+
+    def loop():
+        sample.periodic(enabled=False, connected=True)
+
+    # At the lower beam's step, where the script would act.
+    sample.checkout.run = run = Run(sample.list, number=1, now=0.0)
+    while run.place.step.id != "lower-beam":
+        run._go_on(0.0) if run.place.step.kind != "list" else run._start_list({}, 0.0)
+    lower.set_value(False)
+    for _ in range(3):
+        loop()
+        assert sensors.lower_blocked(), "set by hand, and left alone"
+
+    lower.set_value(True)
+    hands.set(True)
+    loop()
+    assert sensors.note_seen(), "the script's stuck sensor"
+    hands.set(False)
+    loop()
+    assert not sensors.note_seen(), "clear again"
+    lower.set_value(False)
+    loop()
     assert sensors.lower_blocked()

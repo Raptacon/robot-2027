@@ -1,19 +1,20 @@
 """Sample checkout checklists, for trying a dashboard's checklist screen alone.
 
 The lists are written with ``raptaboard_robot`` as a team's own would be, and
-read real sensor objects (:class:`SampleSensors`). In the simulator nobody
-can put a hand in a beam, so :class:`SimHands` plays the person at the robot:
-it sets the simulated inputs a few seconds after each step starts. Some steps
-fail on the first try, so "Try again" can be tried too:
+read real sensor objects (:class:`SampleSensors`). In the simulator, set them
+yourself in its window. The DIO inputs are active low: 0 is blocked or pressed.
 
-- **Lower beam** (DIO 0): blocked 2 s after the step starts, for 4 s, then clear.
-- **Upper beam** (DIO 1): flickers on the first try, as a loose wire would.
-- **Hood switch** (DIO 2): pressed for 1 s, then let go. One person can do it.
-- **Intake sensor** (DIO 3): stuck on for the first try, as a cut wire can look.
-- **Wheel** (encoder on DIO 4 and 5): never turns on the first try, so the step runs out of time.
+- **Lower beam:** DIO 0.
+- **Upper beam:** DIO 1.
+- **Hood switch:** DIO 2.
+- **Intake sensor:** DIO 3.
+- **Wheel:** the encoder on DIO 4 and 5, 2048 counts a turn.
 
-An input is only set when the script wants it to change, so you can also click
-them yourself in the simulator's window, under DIO.
+Or turn on ``/DashTest/PretendHands`` from a dashboard, and :class:`SimHands`
+plays the person at the robot: it sets each step's input 1 to 2 s after the step
+starts. Some steps then fail on the first try, so "Try again" can be tried too:
+the upper beam flickers as a loose wire would, the intake sensor is stuck on,
+and the wheel never turns, so its step runs out of time.
 
 Two steps need no sensor: connect the Driver Station before the sensors, and disable
 the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
@@ -27,6 +28,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import ntcore
 import wpilib
 from wpilib.simulation import DIOSim, QuadratureEncoderSim
 
@@ -39,6 +41,9 @@ from raptaboard_robot.run import Run  # noqa: E402
 
 BATTERY = "/DashTest/BatteryVoltage"
 """The pretend battery's topic, to show beside a step."""
+
+PRETEND_HANDS = "/DashTest/PretendHands"
+"""Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
 
 COUNTS_PER_TURN = 2048
 """The wheel encoder's pulses in one turn."""
@@ -98,7 +103,7 @@ def tapped(seconds: float, tries: int) -> bool:
     return 2.0 <= seconds % 8.0 < 3.0
 
 
-def cut_wire(seconds: float, tries: int) -> bool:
+def stuck(seconds: float, tries: int) -> bool:
     """Reads blocked from the start on odd tries."""
     return tries % 2 == 1 or blocked(seconds, tries)
 
@@ -127,7 +132,7 @@ class SimHands:
             "lower-beam": (blocked, set_low(sensors.lower_beam)),
             "upper-beam": (loose_wire, set_low(sensors.upper_beam)),
             "hood": (tapped, set_low(sensors.hood_switch)),
-            "note-sensor": (cut_wire, set_low(sensors.note_sensor)),
+            "note-sensor": (stuck, set_low(sensors.note_sensor)),
             "wheel": (turned, wheel.set_distance),
         }
         self._was: dict[str, float | bool] = {}
@@ -150,12 +155,20 @@ class SimHands:
             if at is not None and at[1] == step:
                 value = act(now - self._began, at[2])
             else:
-                # Between tries it's ready for the next one: a cut wire reads wrong before its step too.
+                # Between tries it's ready for the next one: a stuck sensor reads wrong before its step too.
                 done = 0 if run is None else sum(result["step"] == step for result in run.results)
                 value = act(0.0, done + 1)
             if self._was.get(step) != value:
                 self._was[step] = value
                 write(value)
+
+    def let_go(self) -> None:
+        """Stop acting: every input goes back to clear once, and is then left alone."""
+        if self._was:
+            for _, write in self._acts.values():
+                write(0)
+        self._was.clear()
+        self._at = None
 
 
 def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enabled: Callable[[], bool]) -> Checklist:
@@ -184,7 +197,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "upper-beam",
         "Block the upper beam",
         beam_break(sensors.upper_blocked),
-        "This one has a loose wire: it fails first, then works.",
+        "The pretend hands' first try has a loose wire: it fails, then works.",
         ask="Is your hand in the beam, and does it show broken?",
     )
     feeder.watch(
@@ -202,15 +215,15 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "note-sensor",
         "Block the intake's sensor",
         beam_break(sensors.note_seen, sticky=True),
-        "It reads blocked before anyone touches it at first, as with a cut wire.",
+        "The pretend hands' first try is stuck on blocked before anyone touches it.",
         ask="Did it show blocked only while you blocked it?",
     )
     intake.watch(
         "wheel",
         "Turn the intake's wheel by hand",
         moved(sensors.wheel_turns, at_least=1.0, unit="turns"),
-        "A full turn. It doesn't move on the first try and runs out of time.",
-        limit_s=6.0,
+        "A full turn. The pretend hands don't move it on the first try, so it runs out of time.",
+        limit_s=30.0,
     )
     intake.confirm("belts", "Belts are tight", "Push each belt with a finger: it gives about a centimeter.")
 
@@ -255,13 +268,16 @@ class SampleCheckout:
 
     Args:
         folder: Where to keep the last run's number and the names used.
+        pretend_hands: Whether the script sets the simulated inputs at first.
     """
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, *, pretend_hands: bool = False) -> None:
         self._connected = False
         self._was_enabled = False
         self.sensors = SampleSensors()
         self._hands = SimHands(self.sensors) if wpilib.RobotBase.is_simulation() else None
+        self._pretend = ntcore.NetworkTableInstance.get_default().get_boolean_topic(PRETEND_HANDS).get_entry(False)
+        self._pretend.set(pretend_hands)
         self.list = sample_checklist(self.sensors, lambda: self._connected, lambda: self._was_enabled)
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)
@@ -277,6 +293,8 @@ class SampleCheckout:
         if self._was_enabled and not enabled:
             self.checkout.offer(self.list)
         self._was_enabled = enabled
-        if self._hands is not None:
+        if self._hands is not None and self._pretend.get():
             self._hands.periodic(self.checkout.run, time.monotonic())
+        elif self._hands is not None:
+            self._hands.let_go()
         self.checkout.periodic(enabled=enabled)
