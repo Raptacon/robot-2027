@@ -214,10 +214,21 @@ class Page:
         self._topic.set(json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False))
 
     def withdraw(self) -> None:
-        """Take the page off the dashboard, such as when its test isn't the one picked any more.
+        """Take the page off the dashboard, such as when its test ends.
 
-        Someone looking at it keeps it until they pick another tab.
-        :meth:`publish` brings it back. Does nothing if it isn't published.
+        It goes at once, also for someone looking at it or with its keys on
+        the Stream Deck. :meth:`publish` brings it back. Does nothing if it
+        isn't published.
+
+        Example:
+            .. code-block:: python
+
+                # in a test's command
+                def initialize(self) -> None:
+                    self.page.publish()
+
+                def end(self, interrupted: bool) -> None:
+                    self.page.withdraw()
         """
         if self._topic is None:
             return
