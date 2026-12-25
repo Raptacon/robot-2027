@@ -83,3 +83,13 @@ def test_every_topic_is_on_the_robot_and_the_result_stays(control, robot, networ
         assert wanted - names(network) == set()
         assert PAGE in names(network), "the test is over, and its result can still be read"
     picked.close()
+
+
+def test_the_dial_turns_as_the_robot_does_and_a_full_turn_still_reads_360():
+    showing = [
+        w for w, _ in wheel_radius_page(["frontLeft"]).placed if w.settings.get("topic") == f"{RESULTS}/turned_deg"
+    ]
+    dial, turned = sorted(showing, key=lambda w: w.kind)
+    assert dial.kind == "Gyro"
+    assert dial.settings["counter_clockwise_positive"], "the test spins the robot counterclockwise"
+    assert turned.kind == "Text Display", "the dial reads 0 again after a full turn"

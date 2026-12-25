@@ -20,6 +20,7 @@ from raptaboard_robot import (
     command,
     field,
     gauge,
+    heading,
     graph,
     hold_key,
     label,
@@ -68,6 +69,7 @@ class TestWidgets:
             toggle_button("/a"),
             slider("/a", 0, 1),
             gauge("/a", 0, 1),
+            heading("/a"),
             graph("/a"),
             pid("/a"),
             command("/a"),
@@ -83,6 +85,7 @@ class TestWidgets:
             "Toggle Button",
             "Number Slider",
             "Radial Gauge",
+            "Gyro",
             "Graph",
             "PIDController",
             "Command",
@@ -97,6 +100,10 @@ class TestWidgets:
 
     def test_colors_become_layout_file_numbers(self):
         assert label("x", background_color="#FF8800").settings["background_color"] == 0xFFFF8800
+
+    def test_a_heading_counts_as_wpilib_does_unless_told(self):
+        assert heading("/a").settings["counter_clockwise_positive"] is True
+        assert heading("/a", clockwise=True).settings["counter_clockwise_positive"] is False
 
     def test_a_number_in_another_unit(self):
         settings = number("/a", unit="rad", show_in="deg").settings

@@ -1,7 +1,7 @@
 """
 The dashboard page for the wheel radius test.
 
-It shows how far the robot has turned, each wheel's radius as it is
+It shows which way the robot has turned and how far, each wheel's radius as it is
 measured, and the result next to the number in the robot's config file. The
 test itself is ``WheelRadiusCharacterization`` in
 ``commands/drive/characterization.py``.
@@ -25,7 +25,7 @@ Example:
 import sys
 from collections.abc import Sequence
 
-from raptaboard_robot import Page, gauge, graph, label, line, number, text
+from raptaboard_robot import Page, graph, heading, label, line, number, text
 
 RESULTS = "/Telemetry/Characterization/WheelRadius"
 """Where the test writes its readings (``commands/drive/characterization.py``)."""
@@ -47,10 +47,11 @@ def wheel_radius_page(corners: Sequence[str], config_radius_m: float = 0.0508) -
     page = Page("wheel-radius", "Wheel radius")
     page.row(
         label("On carpet: enable Utility, hold A until it stops", size=(4, 1)),
-        text(f"{RESULTS}/status", title="Status", size=(5, 1)),
+        text(f"{RESULTS}/status", title="Status", size=(4, 1)),
+        number(f"{RESULTS}/turned_deg", 0, title="Turned (°)", size=(1, 1)),  # the dial reads 0 again after a full turn
     )
     page.row(
-        gauge(f"{RESULTS}/turned_deg", 0, 360, title="Turned (degrees)", size=(2, 2)),
+        heading(f"{RESULTS}/turned_deg", title="How far it has turned", size=(2, 2)),
         graph(
             first,
             *[line(topic, corner) for topic, corner in zip(others, corners[1:])],
