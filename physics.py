@@ -1,13 +1,12 @@
 """
 The physics for ``robotpy sim`` (and the whole-robot tests).
 
-``robot.py`` starts this in its ``simulation_init`` and calls it each loop from
-``simulation_periodic`` (RobotPy 2027 no longer loads a physics file by
-itself). The robot code runs exactly as on the real robot; this file moves the
+``robot.py`` starts this in its ``simulation_start``, which also has it run
+every 2 ms (RobotPy 2027 no longer loads a physics file by itself). The robot code runs exactly as on the real robot; this file moves the
 simulated motors, wheels and sensors behind it (see :mod:`sim.swerve_physics`)
 and draws the robot's true position on a ``Field`` widget on the dashboard.
 
-Only ``robot.py``'s two simulation functions know this file exists; the
+Only ``robot.py``'s ``simulation_start`` knows this file exists; the
 subsystems don't.
 
 Example:
@@ -22,7 +21,7 @@ Example:
 
 import wpilib
 
-from sim.swerve_physics import SwervePhysics
+from sim.swerve_physics import PERIOD_S, SwervePhysics
 from wpimath import Pose2d, Rotation2d
 
 
@@ -41,14 +40,9 @@ class PhysicsEngine:
         # The robot code never reads it.
         robot.sim_physics = self.swerve
 
-    def update_sim(self, now: float, tm_diff: float) -> None:
-        """Move the simulated robot forward by ``tm_diff`` seconds.
-
-        Args:
-            now: Simulator time, seconds.
-            tm_diff: Time since the last call, seconds (about 0.02).
-        """
-        self.swerve.step(tm_diff)
+    def update_sim(self) -> None:
+        """Move the simulated robot forward by one physics period (``PERIOD_S``)."""
+        self.swerve.step(PERIOD_S)
         pose = self.swerve.true_pose
         field = self.field
         if field is not None:

@@ -37,7 +37,7 @@ def test_power_block_logs_the_battery(backend):
 def test_controller_block_logs_can_status(backend):
     ControllerBlock().update()
     assert logged(backend, "Health/Controller/can/CAN_D0/utilization") is not None
-    assert logged(backend, "Health/Controller/rail3v3/voltageV") is not None
+    assert logged(backend, "Health/Controller/rail3v3/currentA") is not None
 
 
 def test_driver_station_block_logs_the_match_state(backend):

@@ -16,11 +16,11 @@ This repo was seeded from robot-2026 at commit 7b5e8e0 with tooling and game-ind
 make                    # Creates venv and installs dependencies (uses Makefile)
 # OR manually:
 python -m venv venv
-pip install --pre -r requirements.txt   # RobotPy 2027 alpha, Python 3.15
+pip install --pre -r requirements.txt   # RobotPy 2027 beta, Python 3.15
 python -m robotpy sync  # Installs pyproject.toml dependencies to robotpy cache
 ```
 
-**RobotPy 2027 only:** the repo runs the RobotPy 2027 alpha (SystemCore, Python 3.15, `requirements.txt`; no roboRIO or 2026 support). Linux needs glibc 2.41+ (Debian 13 / `python:3.15-trixie`, not Ubuntu 24.04). RobotPy 2027 alpha 8 renamed nearly every WPILib method to snake_case, renamed test mode to utility mode, moved `Alert` to `wpiutil`, replaced `SmartDashboard`/`SendableChooser` with `tunables`/`telemetry` (our wrapper is `utils/dashboard.py`), and dropped pyfrc (robot tests are in `wpilib.testing`, isolation is `[tool.robotpy.testing]`, and there is no `robotpy coverage` command; use `python -m coverage run -m robotpy test`). `robotpy-urcl` and `robotpy-pathplannerlib` have no 2027 builds yet.
+**RobotPy 2027 only:** the repo runs the newest RobotPy 2027 release, now beta 1 (SystemCore, Python 3.15, `requirements.txt`; no roboRIO, 2026 or older-beta support: move to each new release once REV and CTRE have builds for it, and keep no code for the old one). `examples/dashboard-test` runs on the same version and in the same environment, with its own `requirements.txt` added. Linux needs glibc 2.41+ (Debian 13 / `python:3.15-trixie`, not Ubuntu 24.04). 2027 renamed nearly every WPILib method to snake_case, renamed test mode to utility mode, moved `Alert` to `wpiutil`, replaced `SmartDashboard`/`SendableChooser` with `tunables`/`telemetry` (our wrapper is `utils/dashboard.py`), and dropped pyfrc (robot tests are in `wpilib.testing`, isolation is `[tool.robotpy.testing]`, and there is no `robotpy coverage` command; use `python -m coverage run -m robotpy test`). Beta 1 renamed the robot's mode methods (`utility_init`/`utility_exit` became `utility_start`/`utility_end`, and so on); one with an old name is silently never called, so `tests/test_robot_lifecycle.py` checks ours. `robotpy-urcl` and `robotpy-pathplannerlib` have no 2027 builds yet.
 
 **Run simulator:**
 ```bash
@@ -90,7 +90,7 @@ WPILib math classes that moved or were renamed in 2027 (geometry, kinematics, es
 
 ### Simulation (`physics.py`, `sim/`)
 
-The robot code never sees a simulated object. `robot.py` builds the real `SparkMax`, `CANcoder` and OnboardIMU objects in sim too; REV's `SparkMaxSim`, Phoenix 6 `sim_state` and the OnboardIMU HAL sim device sit behind them. `sim/swerve_physics.py` (`SwervePhysics`) reads each SPARK MAX's applied output (its onboard PID runs with the config gains, and only while the DS is enabled), steps a `MotorPlant` per motor (`sim/motor_plant.py`, kS/kV/kA) in 1 ms substeps, feeds the speed back with `iterate()`, works out the true pose from each wheel's real gearing and radius, and writes the CANcoders, gyro and battery voltage. `CornerSim` adds faults: initial wheel angle, wrong preset, worn wheel, encoder offset error; `gyro_drift_rad_per_s` covers the gyro. Root `physics.py` is stepped from `Robot.simulation_periodic` (pyfrc's physics hook is gone) and draws the true pose on the `Field` widget; whole-robot tests read it as `robot.sim_physics`. Drivetrain unit tests use the `sim_drive` fixture (`tests/drivetrain/conftest.py`, `sim_harness.py`): it builds the drivetrain with `build_drivetrain`, steps physics then the robot loop, waits in real time for the CANcoder sims to deliver each value, and reuses the same SparkMax objects in every test, reconfiguring and zeroing them like a reboot. Faults the vendor sims can't produce (a CANcoder that never answers or answers late) are tested on `SwerveModule` with recording fakes in `tests/drivetrain/test_module.py`. Quirks handled in the physics: REV's `iterate()` overwrites an encoder `setPosition()` unless the sim position is synced first, and its current estimate can be NaN.
+The robot code never sees a simulated object. `robot.py` builds the real `SparkMax`, `CANcoder` and OnboardIMU objects in sim too; REV's `SparkMaxSim`, Phoenix 6 `sim_state` and the OnboardIMU HAL sim device sit behind them. `sim/swerve_physics.py` (`SwervePhysics`) gives each SPARK MAX's simulator its motor's speed with `iterate()` and gets back the volts it applies (REV's simulator runs the firmware, with the config gains, on simulated time, and only while the DS is enabled), steps a `MotorPlant` per motor (`sim/motor_plant.py`, kS/kV/kA) in 1 ms substeps, works out the true pose from each wheel's real gearing and radius, and writes the CANcoders, gyro and battery voltage. `CornerSim` adds faults: initial wheel angle, wrong preset, worn wheel, encoder offset error; `gyro_drift_rad_per_s` covers the gyro. Root `physics.py` runs every 2 ms (`PERIOD_S`) through `add_periodic` in `Robot.simulation_start`, as the volts only change between steps, and draws the true pose on the `Field` widget; whole-robot tests read it as `robot.sim_physics`. Drivetrain unit tests use the `sim_drive` fixture (`tests/drivetrain/conftest.py`, `sim_harness.py`): it builds the drivetrain with `build_drivetrain`, pauses simulated time and steps it with the physics, then runs the robot loop, waits in real time for the CANcoder sims to deliver each value, and reuses the same SparkMax objects in every test, reconfiguring and zeroing them like a reboot. Faults the vendor sims can't produce (a CANcoder that never answers or answers late) are tested on `SwerveModule` with recording fakes in `tests/drivetrain/test_module.py`. REV's simulator reports the encoders as late as the real ones, up to one `encoder_period_ms`, so odometry drifts a little while the robot spins and drives; `sim/real_time.py` steps simulated time along with the real clock, as REVLib 2027 beta 1's simulator never runs otherwise (`tests/test_real_time.py` fails once that's fixed: then delete both); and its first `iterate()` returns the volts from before, so the harness lets time pass after zeroing.
 
 ### Teleop driving (`commands/drive/`)
 
@@ -121,7 +121,7 @@ Drivetrain modules start at CAN ID 50 with 3 consecutive IDs per module (drive, 
 
 ## Key Libraries
 
-- `robotpy` 2027.0.0a8 on Python 3.15 - WPILib Python bindings (SystemCore)
+- `robotpy` 2027.1.0b1 on Python 3.15 - WPILib Python bindings (SystemCore)
 - `robotpy-rev` - REV SparkMax motor controllers
 - `phoenix6` - CTRE CANcoder absolute encoders
 - `robotpy-pathplannerlib` - Autonomous path planning (no 2027 build yet; not installed)
@@ -198,7 +198,7 @@ Built binary: `simulation/halsim_gui/build/libs/halsim_gui/shared/osxuniversal/r
 **Installing into robotpy venv:**
 
 **The allwpilib branch must match your robotpy version to avoid ABI mismatches.**
-Check `pyproject.toml` for the robotpy version (e.g. `2027.0.0a8`) and build from the matching tag.
+Check `pyproject.toml` for the robotpy version (e.g. `2027.1.0b1`) and build from the matching tag.
 
 ```bash
 # Back up original

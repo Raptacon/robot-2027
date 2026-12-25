@@ -47,7 +47,7 @@ class Choice:
         self._selectable.add_default(default, default)
         self.options = [default]
         if on_change is not None:
-            self._selectable.on_change(on_change)
+            self._selectable.on_change(lambda name, _value: on_change(name))
         self._control: SelectableControl | None = None
 
     def add(self, name: str) -> None:
