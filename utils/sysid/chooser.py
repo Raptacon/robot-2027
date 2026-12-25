@@ -19,6 +19,10 @@ Example:
     >>> chooser.add("Another test", commands2.InstantCommand())
     >>> chooser.names
     ['Do nothing', 'Another test']
+
+A test can bring a dashboard page of its own (``add(..., page=...)``), with
+its readings and controls. It's there while the test is picked in Utility
+mode, and gone after.
 """
 
 import logging
@@ -27,6 +31,7 @@ import commands2
 import wpilib
 from commands2.button import Trigger
 
+from raptaboard_robot import Page
 from utils.dashboard import Choice
 from utils.sysid.routines import SysIdTests
 from utils.sysid.tunable import TunableSettings
@@ -62,17 +67,24 @@ class CharacterizationChooser:
         self.running: commands2.Command | None = None
         self._tunables: list[TunableSettings] = []
 
-    def add(self, name: str, command: commands2.Command) -> None:
+    def add(self, name: str, command: commands2.Command, page: Page | None = None) -> None:
         """Add an option.
 
         Args:
             name: What the dashboard shows. Must be unique.
             command: The command to run while the run button is held.
+            page: The test's own dashboard page. raptaboard's Robot pages have
+                it while this option is picked in Utility mode, enabled or
+                not, so the result can still be read once the test ends.
         """
         if name in self._commands:
             raise ValueError(f"Characterization chooser already has {name!r}")
         self._commands[name] = command
         self._choice.add(name)
+        if page is not None:
+            wanted = Trigger(lambda: wpilib.RobotState.is_utility() and self.selected_name == name)
+            wanted.on_true(commands2.InstantCommand(page.publish).ignoring_disable(True))
+            wanted.on_false(commands2.InstantCommand(page.withdraw).ignoring_disable(True))
 
     def add_sysid(self, tests: SysIdTests) -> None:
         """Add a mechanism's SysId tests, named like ``"SysId drive: dynamic forward"``."""
