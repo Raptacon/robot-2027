@@ -38,15 +38,13 @@ from wpilib.simulation import DIOSim, QuadratureEncoderSim
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from raptaboard_robot import Checklist, beam_break, graph, moved, pressed, seen, within  # noqa: E402
+from raptaboard_robot import Checklist, beam_break, graph, moved, number, pressed, seen, within  # noqa: E402
+from raptaboard_robot.checklists import READINGS  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 from raptaboard_robot.run import Run  # noqa: E402
 
 PRETEND_HANDS = "/DashTest/PretendHands"
 """Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
-
-WHEEL_TURNS = "/DashTest/IntakeWheelTurns"
-"""Where the wheel's turns are published, for a graph. The other steps' checks bring a light or a number themselves."""
 
 COUNTS_PER_TURN = 2048
 """The wheel encoder's pulses in one turn."""
@@ -60,9 +58,6 @@ class SampleSensors:
     """
 
     def __init__(self) -> None:
-        wheel = ntcore.NetworkTableInstance.get_default().get_double_topic(WHEEL_TURNS)
-        self._turns = wheel.publish()
-        wheel.set_property("unit", "turns")
         self.lower_beam = wpilib.DigitalInput(0)
         self.upper_beam = wpilib.DigitalInput(1)
         self.hood_switch = wpilib.DigitalInput(2)
@@ -93,10 +88,6 @@ class SampleSensors:
     def battery_volts(self) -> float:
         """The battery's voltage as the robot measures it (V)."""
         return wpilib.RobotController.get_battery_voltage()
-
-    def publish(self) -> None:
-        """Put the wheel's turns on the dashboard, for the graph on its step. Call this every loop."""
-        self._turns.set(self.wheel_turns())
 
 
 # What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
@@ -238,7 +229,11 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         moved(sensors.wheel_turns, at_least=1.0, unit="turns"),
         "A full turn. The pretend hands don't move it on the first try, so it runs out of time.",
         limit_s=30.0,
-        widgets=[graph(WHEEL_TURNS, title="Turns")],
+        # Two at once. The topic is what the check reads: how far since the step began.
+        widgets=[
+            graph(f"{READINGS}/sample-intake/wheel", title="Position", unit="turns", size=(4, 2)),
+            number(f"{READINGS}/sample-intake/wheel", title="Turned", unit="turns", font_size=32.0),
+        ],
     )
     intake.confirm("belts", "Belts are tight", "Push each belt with a finger: it gives about a centimeter.")
 
@@ -324,5 +319,4 @@ class SampleCheckout:
             self._hands.periodic(self.checkout.run, time.monotonic())
         elif self._hands is not None:
             self._hands.let_go()
-        self.sensors.publish()
         self.checkout.periodic(enabled=enabled)

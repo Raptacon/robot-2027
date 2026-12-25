@@ -18,7 +18,8 @@ Example:
     >>> feeder.watch("beam", "Block the beam", beam_break(lambda: False), ask="Does it show broken?")
 
 Each check but :func:`seen` also brings a widget to its step, showing what the
-robot reads now: a light for a beam or a switch, a number for the others.
+robot reads now: a light for a beam or a switch, a number for the others (for
+:func:`moved`, how far it has moved since the step began).
 
 Writing your own (most teams never need to): a check is a function that takes
 a :class:`Look` and yields, once a loop, what the operator should do now. It
@@ -139,7 +140,14 @@ def moved(position: Callable[[], float], *, at_least: float, unit: str = "") -> 
         >>> check = moved(lambda: 1.0, at_least=0.5, unit="turns")
     """
 
+    start: float | None = None
+
+    def so_far() -> float:
+        # From where the step began, so it shows how much is left to go.
+        return 0.0 if start is None else abs(position() - start)
+
     def watch(look: Look) -> Watching:
+        nonlocal start
         start = position()
         # Written so that a reading that isn't a number (nan) never passes.
         while not (distance := abs(position() - start)) >= at_least:
@@ -148,7 +156,7 @@ def moved(position: Callable[[], float], *, at_least: float, unit: str = "") -> 
             look = yield f"Move it at least {_amount(at_least, unit)}"
         return Found(True, f"moved {_amount(distance, unit)}")
 
-    return CheckWithReading(watch, Reading(position, "Position", unit=unit))
+    return CheckWithReading(watch, Reading(so_far, "Moved", unit=unit))
 
 
 def within(value: Callable[[], float], target: float, *, tolerance: float, for_s: float = 0.5, unit: str = "") -> Check:

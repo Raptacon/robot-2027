@@ -673,7 +673,11 @@ class TestOnNetworkTables:
         assert not nt.get_topic(number).exists(), "only the step it's at"
         here = {"run": 1, "path": ["arm"], "try": 1}
         dashboard.tap("next", step="beam", **here)
-        assert nt.get_double_topic(number).subscribe(0.0).get() == 1.5
+        moved_so_far = nt.get_double_topic(number).subscribe(-1.0)
+        assert moved_so_far.get() == 0.0, "from where the step began, not the encoder's own zero"
+        turns.value = 0.75
+        checkout.periodic(enabled=False)
+        assert moved_so_far.get() == 0.75
         # A sensor that can't be read fails its step, and the robot goes on.
         dashboard.tap("skip", step="turn", reason="Later", **here)
         assert checkout.run.phase == "failed" and "mistake" in checkout.run.message

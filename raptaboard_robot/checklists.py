@@ -68,7 +68,7 @@ def _check_id(what: str, id: str) -> None:
 def _reading_widget(reading: Reading, topic: str) -> Widget:
     """The widget a check brings: a light with its words, or a number."""
     if not reading.on:
-        return number(topic, title=reading.title, unit=reading.unit or None, size=(2, 1))
+        return number(topic, title=reading.title, unit=reading.unit or None, size=(2, 1), font_size=32.0)
     # Neither green nor red: whether broken is right depends on the step.
     return light(
         topic,
@@ -260,7 +260,7 @@ class Checklist:
                 Left out, it waits.
             live: Topics to show beside it.
             widgets: Widgets to show with it, for looking at. Left out, the check's own: a
-                light for a beam or a switch, a number for a position. ``[]`` shows none.
+                light for a beam or a switch, a number for how far it moved. ``[]`` shows none.
             skip_reasons: This step's own reasons to skip it, offered first.
 
         Raises:
