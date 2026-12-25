@@ -525,11 +525,15 @@ def test_the_robot_asks_the_dashboard_as_elastics_library_does():
 
 def test_the_sample_checklist_can_be_finished():
     from raptaboard_robot.run import Run
-    from sample_checklists import sample_checklist
+    from sample_checklists import SampleSensors, SimHands, sample_checklist
 
     now = 0.0
+    sensors = SampleSensors()
+    hands = SimHands(sensors)
+    hands.periodic(None, now)
+    assert sensors.note_seen() and not sensors.lower_blocked(), "only the cut wire reads wrong before its step"
     connected, enabled = False, True
-    run = Run(sample_checklist(lambda: connected, lambda: enabled, lambda: now), number=1, by="Sam", now=now)
+    run = Run(sample_checklist(sensors, lambda: connected, lambda: enabled), number=1, by="Sam", now=now)
     entered = {"resting": 12.7, "battery": 12, "remember": "New bumper"}
     failed = []
     while run.phase != "finished":
@@ -552,6 +556,20 @@ def test_the_sample_checklist_can_be_finished():
             connected, enabled = True, step.id != "disable"
             now += 1.0
         now += 0.02
+        hands.periodic(run, now)
         run.update(now)
     assert run.state()["result"] == "pass"
     assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
+
+
+def test_an_input_set_by_hand_in_the_sim_stays():
+    """The script writes only when it wants a change, so a click in the sim's window isn't undone."""
+    from sample_checklists import SampleSensors, SimHands
+    from wpilib.simulation import DIOSim
+
+    sensors = SampleSensors()
+    hands = SimHands(sensors)
+    hands.periodic(None, 0.0)
+    DIOSim(sensors.lower_beam).set_value(False)
+    hands.periodic(None, 0.02)
+    assert sensors.lower_blocked()

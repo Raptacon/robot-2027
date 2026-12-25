@@ -1,17 +1,21 @@
-"""Sample checkout checklists with pretend sensors, for trying a dashboard's checklist screen alone.
+"""Sample checkout checklists, for trying a dashboard's checklist screen alone.
 
-The lists are written with ``raptaboard_robot`` as a team's own would be. Only
-the sensors are made up: each acts a few seconds after its step starts, as if
-someone at the robot did what the step says. Some fail on the first try, so
-"Try again" can be tried too:
+The lists are written with ``raptaboard_robot`` as a team's own would be, and
+read real sensor objects (:class:`SampleSensors`). In the simulator nobody
+can put a hand in a beam, so :class:`SimHands` plays the person at the robot:
+it sets the simulated inputs a few seconds after each step starts. Some steps
+fail on the first try, so "Try again" can be tried too:
 
-- **Lower beam:** blocked 2 s after the step starts, for 4 s, then clear.
-- **Upper beam:** flickers on the first try, as a loose wire would.
-- **Hood switch:** pressed for 1 s, then let go. One person can do it.
-- **Intake sensor:** stuck on for the first try, as a cut wire can look.
-- **Wheel:** never turns on the first try, so the step runs out of time.
+- **Lower beam** (DIO 0): blocked 2 s after the step starts, for 4 s, then clear.
+- **Upper beam** (DIO 1): flickers on the first try, as a loose wire would.
+- **Hood switch** (DIO 2): pressed for 1 s, then let go. One person can do it.
+- **Intake sensor** (DIO 3): stuck on for the first try, as a cut wire can look.
+- **Wheel** (encoder on DIO 4 and 5): never turns on the first try, so the step runs out of time.
 
-Two steps are real: connect the Driver Station before the sensors, and disable
+An input is only set when the script wants it to change, so you can also click
+them yourself in the simulator's window, under DIO.
+
+Two steps need no sensor: connect the Driver Station before the sensors, and disable
 the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
 to tap anything. No step enables the robot, as none runs a motor yet.
 
@@ -22,51 +26,66 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+
+import wpilib
+from wpilib.simulation import DIOSim, QuadratureEncoderSim
 
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
 from raptaboard_robot import Checklist, beam_break, moved, pressed, seen  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
+from raptaboard_robot.run import Run  # noqa: E402
 
 BATTERY = "/DashTest/BatteryVoltage"
 """The pretend battery's topic, to show beside a step."""
 
+COUNTS_PER_TURN = 2048
+"""The wheel encoder's pulses in one turn."""
 
-class PretendSensor:
-    """A sensor that acts by itself each time its step starts.
 
-    Args:
-        acts: Gives the reading from the time since the step started (s) and
-            which try it is, from 1.
-        clock: Gives the time (s).
+class SampleSensors:
+    """The sensors the lists check. A team's own are usually in its subsystems.
+
+    A beam break or limit switch pulls its input low (false) when it's
+    blocked or pressed, so each is read with ``not``.
     """
 
-    def __init__(self, acts: Callable[[float, int], Any], clock: Callable[[], float] = time.monotonic) -> None:
-        self._acts = acts
-        self._clock = clock
-        self._began = 0.0
-        self.tries = 0
+    def __init__(self) -> None:
+        self.lower_beam = wpilib.DigitalInput(0)
+        self.upper_beam = wpilib.DigitalInput(1)
+        self.hood_switch = wpilib.DigitalInput(2)
+        self.note_sensor = wpilib.DigitalInput(3)
+        self.wheel = wpilib.QuadratureEncoder(4, 5)
+        self.wheel.set_distance_per_pulse(1.0 / COUNTS_PER_TURN)
 
-    def read(self) -> Any:
-        """The reading now."""
-        return self._acts(self._clock() - self._began, self.tries)
+    def lower_blocked(self) -> bool:
+        """Whether something is in the feeder's lower beam."""
+        return not self.lower_beam.get()
 
-    def during(self, check: Callable) -> Callable:
-        """The same check, starting the sensor's act when the step does."""
+    def upper_blocked(self) -> bool:
+        """Whether something is in the feeder's upper beam."""
+        return not self.upper_beam.get()
 
-        def watch(look):
-            self._began = self._clock()
-            self.tries += 1
-            return (yield from check(look))
+    def hood_pressed(self) -> bool:
+        """Whether the hood is on its lower limit switch."""
+        return not self.hood_switch.get()
 
-        return watch
+    def note_seen(self) -> bool:
+        """Whether something is in front of the intake's sensor."""
+        return not self.note_sensor.get()
+
+    def wheel_turns(self) -> float:
+        """How far the intake's wheel has turned (turns)."""
+        return self.wheel.get_distance()
+
+
+# What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
 
 
 def blocked(seconds: float, tries: int) -> bool:
     """A hand in the beam for 4 s of every 8, from 2 s on."""
-    return seconds % 8.0 >= 2.0 and seconds % 8.0 < 6.0
+    return 2.0 <= seconds % 8.0 < 6.0
 
 
 def loose_wire(seconds: float, tries: int) -> bool:
@@ -75,8 +94,8 @@ def loose_wire(seconds: float, tries: int) -> bool:
 
 
 def tapped(seconds: float, tries: int) -> bool:
-    """A switch pressed for 1 s."""
-    return 2.0 <= seconds < 3.0
+    """A switch pressed for 1 s of every 8, from 2 s on."""
+    return 2.0 <= seconds % 8.0 < 3.0
 
 
 def cut_wire(seconds: float, tries: int) -> bool:
@@ -89,21 +108,64 @@ def turned(seconds: float, tries: int) -> float:
     return 0.0 if tries % 2 == 1 else max(0.0, seconds - 1.0) / 2.0
 
 
-def sample_checklist(
-    connected: Callable[[], bool], enabled: Callable[[], bool], clock: Callable[[], float] = time.monotonic
-) -> Checklist:
+class SimHands:
+    """The person at the robot, in the simulator: sets the inputs that each step waits for.
+
+    It only watches which step the run is at. The lists know nothing about it.
+
+    Args:
+        sensors: The sensors to act on.
+    """
+
+    def __init__(self, sensors: SampleSensors) -> None:
+        def set_low(sensor: wpilib.DigitalInput) -> Callable[[bool], None]:
+            sim = DIOSim(sensor)
+            return lambda on: sim.set_value(not on)
+
+        wheel = QuadratureEncoderSim(sensors.wheel)
+        self._acts = {
+            "lower-beam": (blocked, set_low(sensors.lower_beam)),
+            "upper-beam": (loose_wire, set_low(sensors.upper_beam)),
+            "hood": (tapped, set_low(sensors.hood_switch)),
+            "note-sensor": (cut_wire, set_low(sensors.note_sensor)),
+            "wheel": (turned, wheel.set_distance),
+        }
+        self._was: dict[str, float | bool] = {}
+        self._at: tuple[int, str, int] | None = None
+        self._began = 0.0
+
+    def periodic(self, run: Run | None, now: float) -> None:
+        """Set the inputs. Call this every loop, before the run looks at them.
+
+        Args:
+            run: The run that's going, if any.
+            now: The time (s).
+        """
+        at = None
+        if run is not None and run.phase in ("waiting", "judging"):
+            at = (run.number, run.place.step.id, run.tries)
+        if at != self._at:
+            self._at, self._began = at, now
+        for step, (act, write) in self._acts.items():
+            if at is not None and at[1] == step:
+                value = act(now - self._began, at[2])
+            else:
+                # Between tries it's ready for the next one: a cut wire reads wrong before its step too.
+                done = 0 if run is None else sum(result["step"] == step for result in run.results)
+                value = act(0.0, done + 1)
+            if self._was.get(step) != value:
+                self._was[step] = value
+                write(value)
+
+
+def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enabled: Callable[[], bool]) -> Checklist:
     """The list to start: a check after a match, with two subsystems' lists in it.
 
     Args:
+        sensors: The sensors to check.
         connected: Reads whether the Driver Station is connected.
         enabled: Reads whether the robot is enabled.
-        clock: Gives the time (s), for the pretend sensors.
     """
-
-    def sensor(acts: Callable[[float, int], Any]) -> PretendSensor:
-        return PretendSensor(acts, clock)
-
-    lower, upper, hood = sensor(blocked), sensor(loose_wire), sensor(tapped)
     feeder = Checklist(
         "sample-feeder",
         "Feeder",
@@ -114,40 +176,39 @@ def sample_checklist(
     feeder.watch(
         "lower-beam",
         "Block the lower beam",
-        lower.during(beam_break(lower.read)),
+        beam_break(sensors.lower_blocked),
         "One person holds a hand in the beam, the other watches here.",
         ask="Is your hand in the beam, and does it show broken?",
     )
     feeder.watch(
         "upper-beam",
         "Block the upper beam",
-        upper.during(beam_break(upper.read)),
+        beam_break(sensors.upper_blocked),
         "This one has a loose wire: it fails first, then works.",
         ask="Is your hand in the beam, and does it show broken?",
     )
     feeder.watch(
         "hood",
         "Press the hood's lower limit switch",
-        hood.during(pressed(hood.read, sticky=True)),
+        pressed(sensors.hood_pressed, sticky=True),
         "One person can do this one: the question comes afterwards.",
         ask="Did you press it once?",
     )
 
-    sees, wheel = sensor(cut_wire), sensor(turned)
     intake = Checklist(
         "sample-intake", "Intake", when="repair", text="Its sensor, wheel and belts. Everything is moved by hand."
     )
     intake.watch(
         "note-sensor",
         "Block the intake's sensor",
-        sees.during(beam_break(sees.read, sticky=True)),
+        beam_break(sensors.note_seen, sticky=True),
         "It reads blocked before anyone touches it at first, as with a cut wire.",
         ask="Did it show blocked only while you blocked it?",
     )
     intake.watch(
         "wheel",
         "Turn the intake's wheel by hand",
-        wheel.during(moved(wheel.read, at_least=1.0, unit="turns")),
+        moved(sensors.wheel_turns, at_least=1.0, unit="turns"),
         "A full turn. It doesn't move on the first try and runs out of time.",
         limit_s=6.0,
     )
@@ -199,7 +260,9 @@ class SampleCheckout:
     def __init__(self, folder: Path) -> None:
         self._connected = False
         self._was_enabled = False
-        self.list = sample_checklist(lambda: self._connected, lambda: self._was_enabled)
+        self.sensors = SampleSensors()
+        self._hands = SimHands(self.sensors) if wpilib.RobotBase.is_simulation() else None
+        self.list = sample_checklist(self.sensors, lambda: self._connected, lambda: self._was_enabled)
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)
 
@@ -214,4 +277,6 @@ class SampleCheckout:
         if self._was_enabled and not enabled:
             self.checkout.offer(self.list)
         self._was_enabled = enabled
+        if self._hands is not None:
+            self._hands.periodic(self.checkout.run, time.monotonic())
         self.checkout.periodic(enabled=enabled)
