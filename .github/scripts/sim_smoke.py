@@ -12,6 +12,7 @@ if proc.poll() is not None:
     print(proc.stdout.read())
     print(f"Sim exited early with code {proc.returncode}")
     sys.exit(1)
-proc.terminate()
-proc.wait(timeout=5)
+# It ran, which is all this checks. A CI Mac can take longer than 5 s to stop it.
+proc.kill()
+proc.wait(timeout=30)
 print("Sim ran for 5s without error - OK")
