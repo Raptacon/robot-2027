@@ -25,7 +25,7 @@ def test_the_page_and_its_chooser_are_on_the_robot(control, robot):
         control.step_timing(seconds=0.5, autonomous=False, enabled=False)
         names = {topic.get_name() for topic in network.get_topics()}
         assert "/Checkout/Pages/characterization" in names
-        assert f"{CHOOSER}/selected/tune" in names
+        assert f"{CHOOSER}/options" in names
     everything.close()
 
 
