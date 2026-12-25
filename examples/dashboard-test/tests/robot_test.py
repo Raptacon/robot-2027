@@ -539,6 +539,8 @@ def test_the_sample_checklist_can_be_finished():
         if run.phase == "failed":
             failed.append(step.id)
             run.answer(request | {"action": "retry"}, now=now)
+        elif step.kind == "list":
+            run.answer(request | {"action": "start"}, now=now)
         elif step.kind == "enter":
             run.answer(request | {"action": "enter", "value": entered[step.id]}, now=now)
         elif run.phase == "judging" or step.kind == "confirm":

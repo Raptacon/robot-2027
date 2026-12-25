@@ -104,7 +104,13 @@ def sample_checklist(
         return PretendSensor(acts, clock)
 
     lower, upper, hood = sensor(blocked), sensor(loose_wire), sensor(tapped)
-    feeder = Checklist("sample-feeder", "Feeder", when="repair", skip_reasons=["Feeder is off the robot"])
+    feeder = Checklist(
+        "sample-feeder",
+        "Feeder",
+        when="repair",
+        text="Its two beam breaks and the hood's limit switch. Best with two people: one at the robot, one here.",
+        skip_reasons=["Feeder is off the robot"],
+    )
     feeder.watch(
         "lower-beam",
         "Block the lower beam",
@@ -128,7 +134,9 @@ def sample_checklist(
     )
 
     sees, wheel = sensor(cut_wire), sensor(turned)
-    intake = Checklist("sample-intake", "Intake", when="repair")
+    intake = Checklist(
+        "sample-intake", "Intake", when="repair", text="Its sensor, wheel and belts. Everything is moved by hand."
+    )
     intake.watch(
         "note-sensor",
         "Block the intake's sensor",

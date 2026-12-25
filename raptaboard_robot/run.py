@@ -7,7 +7,9 @@ WPILib and NetworkTables so the rules can be tested alone, with made-up
 sensors and times.
 
 A checklist's lists inside lists are laid out as one row of steps
-(:func:`places`), so "the next step" is just the next one in the row. What
+(:func:`places`), so "the next step" is just the next one in the row. A list
+inside is a stop of its own, just before its steps: the operator reads what it
+is, and starts it or skips all of it. What
 has happened so far is plain data (:meth:`Run.save`), so a run can be kept in
 a file and carried on after a restart.
 
@@ -58,14 +60,13 @@ def places(checklist: Checklist, path: tuple[str, ...] = (), parents: tuple[Step
         checklist: The list to lay out.
 
     Returns:
-        The steps, without the ``list`` steps themselves.
+        The steps. A ``list`` step comes first, and then the steps in it.
     """
     path = (*path, checklist.id)
     row: list[Place] = []
     for step in checklist.steps:
-        if step.checklist is None:
-            row.append(Place(path, step, parents))
-        else:
+        row.append(Place(path, step, parents))
+        if step.checklist is not None:
             row += places(step.checklist, path, (*parents, step))
     return row
 
@@ -296,8 +297,7 @@ class Run:
 
     def _go_on(self, now: float) -> None:
         """To the next step, closing every list that ends here."""
-        here = self.place
-        self._leave(here, self._at + 1, now)
+        self._pass_by(self.place, now)
 
     def _leave(self, here: Place, to: int, now: float) -> None:
         after = self._row[to].parents if to < len(self._row) else ()
@@ -358,6 +358,7 @@ class Run:
             "pass": self._pass,
             "fail": self._fail,
             "skip": self._skip,
+            "start": self._start_list,
             "enter": self._enter,
             "note": self._add_note,
             "retry": self._retry,
@@ -394,12 +395,16 @@ class Run:
             self._finish_step(True, now)
         elif self.place.step.kind == "watch":
             raise Refused("The robot decides this step")
+        elif self.place.step.checklist is not None:
+            raise Refused("Start this list, or skip it")
         else:
             raise Refused("This step can't be passed now")
 
     def _fail(self, request: dict[str, Any], now: float) -> None:
         if self.phase == "failed":
             raise Refused("It has already failed")
+        if self.place.step.checklist is not None:
+            raise Refused("Start this list, or skip it")
         if self.phase == "judging":
             self._finish_step(False, now, self._found, operator=False)
         else:
@@ -421,6 +426,12 @@ class Run:
         self._log(self.place.path, self.place.step, "skip", now, reason=reason)
         self._go_on(now)
 
+    def _start_list(self, request: dict[str, Any], now: float) -> None:
+        if self.place.step.checklist is None:
+            raise Refused("There is no list to start now")
+        self._at += 1
+        self._start_step(now)
+
     def _skipped_list(self, request: dict[str, Any]) -> int | None:
         """How deep the list is that a skip is for, if it's for a whole list the run is in."""
         for depth, parent in enumerate(self.place.parents):
@@ -435,11 +446,16 @@ class Run:
         reason = self._reason(request)
         here = self.place
         self._log(here.path[: depth + 1], here.parents[depth], "skip", now, reason=reason)
-        to = self._at
-        while to < len(self._row) and self._row[to].parents[: depth + 1] == here.parents[: depth + 1]:
-            to += 1
         # From the list around it: its own result is the skip.
-        self._leave(Place(here.path[: depth + 1], here.parents[depth], here.parents[:depth]), to, now)
+        self._pass_by(Place(here.path[: depth + 1], here.parents[depth], here.parents[:depth]), now)
+
+    def _pass_by(self, here: Place, now: float) -> None:
+        """To the step after `here`, past every step in it if it's a list."""
+        inside = (*here.parents, here.step)
+        to = self._at + 1
+        while to < len(self._row) and self._row[to].parents[: len(inside)] == inside:
+            to += 1
+        self._leave(here, to, now)
 
     def _enter(self, request: dict[str, Any], now: float) -> None:
         shown, value = self.place.step.shown, request.get("value")
@@ -460,6 +476,8 @@ class Run:
         self._finish_step(True, now, value=value)
 
     def _add_note(self, request: dict[str, Any], now: float) -> None:
+        if self.place.step.checklist is not None:
+            raise Refused("Start this list first: notes go with its steps")
         note = request.get("note")
         if not isinstance(note, str) or not note.strip():
             raise Refused("The note is empty")

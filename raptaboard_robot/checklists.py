@@ -273,12 +273,15 @@ class Checklist:
     ) -> None:
         """Add another whole list as a step. The run comes back here when it's done.
 
+        The run stops here before the list's first step, and shows what the
+        list is for: the operator starts it, or skips all of it.
+
         Args:
             checklist: The list to run.
             id: Its short name here. Left out, the list's own id.
             title: Left out, the list's own title.
-            text: The full instructions.
-            skip_reasons: Reasons to skip all of it, offered first.
+            text: Shown before it starts. Left out, the list's own text.
+            skip_reasons: Reasons to skip all of it, offered before the list's own.
 
         Raises:
             ChecklistError: If the list is already here, or would contain itself.
@@ -287,8 +290,10 @@ class Checklist:
             raise ChecklistError(f"{self.title} already has the list {checklist.title!r}.")
         if self in checklist.all_lists():
             raise ChecklistError(f"{checklist.title!r} can't go in {self.title!r}: a list would contain itself.")
-        id, title = id or checklist.id, title or checklist.title
-        self._add(id, "list", title, text, (), skip_reasons, {"list": checklist.id}, checklist=checklist)
+        id, title, text = id or checklist.id, title or checklist.title, text or checklist.text
+        theirs = [reason for reason in checklist.skip_reasons if reason not in SKIP_REASONS]
+        reasons = self._reasons(f"{self.title}, step {id!r}", skip_reasons, theirs)
+        self._add(id, "list", title, text, (), reasons, {"list": checklist.id}, checklist=checklist)
 
     def all_lists(self) -> "Iterator[Checklist]":
         """This list and every list in it, at any depth."""

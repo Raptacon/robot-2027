@@ -28,8 +28,9 @@ def test_examples(name):
 class Bench:
     """A run with made-up sensors and time. Attributes set on it are the sensors."""
 
-    def __init__(self, checklist, by="Sam"):
+    def __init__(self, checklist, by="Sam", stops=False):
         self.now = 100.0
+        self.stops = stops  # At each list inside. Otherwise it's started at once.
         self.run = Run(checklist, number=7, by=by, now=self.now)
 
     def wait(self, seconds, loop=0.02):
@@ -41,6 +42,8 @@ class Bench:
         place = self.run.place
         where = {"run": 7, "path": list(place.path), "step": place.step.id, "try": self.run.tries}
         self.run.answer({"action": action} | where | more, now=self.now)
+        while not self.stops and action != "back" and self.at[1] == "waiting" and self.run.place.step.kind == "list":
+            self.tap("start")
 
     @property
     def at(self):
@@ -98,7 +101,13 @@ class TestDescribing:
             "max": 15,
             "value": "number",
         }
-        assert shown["steps"][1] == {"id": "feeder", "kind": "list", "title": "Feeder", "list": "feeder"}
+        assert shown["steps"][1] == {
+            "id": "feeder",
+            "kind": "list",
+            "title": "Feeder",
+            "list": "feeder",
+            "skip_reasons": ["Feeder is off", *SKIP_REASONS],
+        }
 
     @pytest.mark.parametrize(
         ("make", "says"),
@@ -405,15 +414,51 @@ class TestRules:
         assert summary(bench.run)[-2:] == [("hood", 1, "skip"), ("feeder", 1, "skip")]
         assert bench.last["reason"] == "Some steps were skipped"
 
+    def test_a_list_inside_is_a_stop_of_its_own(self):
+        bench = Bench(nested(), stops=True)
+        with pytest.raises(Refused, match="no list to start"):
+            bench.tap("start")
+        bench.tap("pass")
+        assert (bench.at, bench.run.place.path) == (("feeder", "waiting"), ("after",))
+        for action in ("pass", "fail"):
+            with pytest.raises(Refused, match="Start this list, or skip it"):
+                bench.tap(action)
+        with pytest.raises(Refused, match="notes go with"):
+            bench.tap("note", note="Hello")
+        with pytest.raises(Refused, match="isn't done"):
+            bench.tap("next")
+        bench.tap("start")
+        assert bench.at == ("roller", "waiting")
+        bench.tap("pass")
+        # The list inside that one, skipped before it starts. It was the last step of Feeder.
+        assert (bench.at, bench.run.place.path) == (("hood", "waiting"), ("after", "feeder"))
+        bench.tap("skip", reason="Hood is locked")
+        assert bench.at == ("done", "waiting")
+        assert summary(bench.run)[2:] == [("hood", 1, "skip"), ("feeder", 1, "skip")]
+        # All of Feeder: what it would have done isn't in the log.
+        bench = Bench(nested(), stops=True)
+        bench.tap("pass")
+        bench.tap("skip", reason="Feeder is off the robot")
+        assert (bench.at, summary(bench.run)) == (("done", "waiting"), [("look", 1, "pass"), ("feeder", 1, "skip")])
+        # Back to it, and on again: past the whole list, and its result stays.
+        bench.tap("back")
+        assert bench.at == ("limit", "waiting")
+        for _ in range(4):
+            bench.tap("back")
+        assert (bench.at, bench.run.tries) == (("feeder", "waiting"), 2)
+        bench.tap("next")
+        assert (bench.at, len(bench.run.results)) == (("done", "waiting"), 2)
+
     def test_going_back_keeps_what_was_done(self):
         bench = Bench(nested())
         with pytest.raises(Refused, match="first step"):
             bench.tap("back")
         bench.tap("pass")
         bench.tap("pass")
-        bench.tap("back")
-        bench.tap("back")
-        assert (bench.at, bench.run.tries) == (("look", "waiting"), 2)
+        for step in ["hood", "roller", "feeder", "look"]:
+            bench.tap("back")
+            assert bench.at == (step, "waiting")
+        assert bench.run.tries == 2
         bench.tap("next")
         bench.tap("fail")
         assert summary(bench.run) == [("look", 1, "pass"), ("roller", 1, "pass"), ("roller", 2, "fail")]
@@ -429,7 +474,7 @@ class TestRules:
             bench.run.answer(first, now=bench.now)
         with pytest.raises(Refused, match="over"):
             bench.run.answer(first | {"run": 6}, now=bench.now)
-        assert bench.at == ("roller", "waiting")
+        assert bench.at == ("feeder", "waiting")
 
     def test_ending_early(self):
         bench = Bench(nested())
@@ -567,7 +612,7 @@ class TestOnNetworkTables:
         assert "next_run" not in state
         self.now = 3.0
         state = dashboard.tap("pass", run=1, path=["after"], step="look", **{"try": 1})
-        assert (state["step"], state["results"][0]["seconds"]) == ("roller", 3.0)
+        assert (state["step"], state["results"][0]["seconds"]) == ("feeder", 3.0)
         state = dashboard.tap("end", run=1)
         assert (state["phase"], state["result"], state["next_run"]) == ("finished", "stopped", 2)
         assert dashboard.read("LastRun")["results"] == state["results"]
@@ -586,11 +631,11 @@ class TestOnNetworkTables:
     def test_two_taps_in_one_loop(self, nt):
         dashboard = self.start(nt)
         dashboard.begin()
-        for step, path in (("look", ["after"]), ("roller", ["after", "feeder"])):
-            where = {"run": 1, "path": path, "step": step, "try": 1}
-            dashboard.request.set(json.dumps({"id": step, "action": "pass"} | where))
+        for step, action in (("look", "pass"), ("feeder", "start")):
+            where = {"run": 1, "path": ["after"], "step": step, "try": 1}
+            dashboard.request.set(json.dumps({"id": step, "action": action} | where))
         dashboard.checkout.periodic(enabled=False)
-        assert dashboard.read("State")["step"] == "bolts"
+        assert dashboard.read("State")["step"] == "roller"
 
     @pytest.mark.parametrize("text", ["", "hello", "[]", "{}", '{"id": 3}', '{"id": "x", "action": 4}', '{"id": "x"}'])
     def test_nonsense_is_ignored(self, nt, text):
