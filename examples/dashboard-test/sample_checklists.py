@@ -39,7 +39,21 @@ from wpilib.simulation import DIOSim, QuadratureEncoderSim
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from raptaboard_robot import Checklist, beam_break, graph, moved, number, pressed, seen, within  # noqa: E402
+from raptaboard_robot import (  # noqa: E402
+    Checklist,
+    Page,
+    beam_break,
+    graph,
+    moved,
+    number,
+    pressed,
+    seen,
+    slider,
+    switch,
+    text,
+    toggle_button,
+    within,
+)
 from raptaboard_robot.checklists import READINGS  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 from raptaboard_robot.run import Run  # noqa: E402
@@ -286,6 +300,19 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
     return after_match
 
 
+def sample_page() -> Page:
+    """A page for raptaboard's Utility menu, on topics from ``dashboard_test_topics.py``."""
+    page = Page("sample-page", "Sample page")
+    page.row(graph("/DashTest/Sine", title="Sine", size=(5, 3)), number("/DashTest/Sine", title="Now"))
+    page.row(
+        toggle_button("/DashTest/Toggle", title="Toggle", size=(2, 1)),
+        switch("/DashTest/Toggle", title="The same, as a switch", size=(2, 1)),
+        slider("/DashTest/Setpoint", 0, 100, title="Setpoint", size=(3, 1)),
+        text("/DashTest/SetpointEcho", title="What the robot got", size=(2, 1)),
+    )
+    return page
+
+
 class SampleCheckout:
     """Puts the sample list on the dashboard, and suggests it each time the robot is disabled after being enabled.
 
@@ -304,6 +331,7 @@ class SampleCheckout:
         self.list = sample_checklist(self.sensors, lambda: self._connected, lambda: self._was_enabled)
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)
+        sample_page().publish()
 
     def periodic(self, *, enabled: bool, connected: bool) -> None:
         """Keep the run going. Call this every loop.

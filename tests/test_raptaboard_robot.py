@@ -8,6 +8,7 @@ import doctest
 import importlib
 import json
 
+import ntcore
 import pytest
 
 from raptaboard_robot import (
@@ -255,6 +256,24 @@ class TestFiles:
         (tmp_path / "f.json").write_text(json.dumps(layout))
         with pytest.raises(PageError, match="Group"):
             Page.from_file(tmp_path / "f.json", "x")
+
+    def test_publishing_and_changing_a_page(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        with pytest.raises(PageError, match="add a widget"):
+            Page("empty", "Empty").publish(nt)
+        page.publish(nt)
+        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        shown = topic.subscribe("")
+        assert topic.get_type_string() == "json"
+        assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == 1
+        first = json.loads(shown.get())
+        assert (first["id"], first["title"], first["tab"]) == ("flywheel", "Flywheel", page.tabs()[0])
+        assert [deck["deck"]["model"] for deck in first["decks"]] == list(page.decks)
+        page.row(label("New"))
+        page.publish()
+        assert "New" in [w["title"] for w in json.loads(shown.get())["tab"]["grid_layout"]["containers"]]
 
     def test_two_pages_cant_share_a_title(self):
         with pytest.raises(PageError, match="title 'A'"):

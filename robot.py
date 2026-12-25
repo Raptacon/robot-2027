@@ -10,6 +10,7 @@ import tunables
 import wpilib
 
 from commands.drive.bindings import bind_driver_controls, bind_test_controls
+from commands.drive.zeroing_page import zeroing_page
 from config.loader import load_robot_config
 from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.drivetrain_hardware import build_drivetrain
@@ -65,6 +66,8 @@ class MyRobot(commands2.TimedCommandRobot):
         self.teleop = bind_driver_controls(self.inputs, self.drivetrain)
         # Test mode: hold A to run the test picked on the Characterization chooser.
         self.characterization = bind_test_controls(self.inputs, self.drivetrain)
+        # In raptaboard's Utility menu. It only shows readings and starts the calibration.
+        zeroing_page([corner.name for corner in self.robot_config.corners]).publish()
 
     def drivetrainInit(self) -> Drivetrain:
         """Build the drivetrain from the robot config's SPARK MAXes, CANcoders and gyro.

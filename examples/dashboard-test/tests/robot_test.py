@@ -608,6 +608,17 @@ def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, 
     assert sensors.lower_blocked()
 
 
+def test_the_sample_pages_topics_are_published():
+    import ntcore
+    from dashboard_test_topics import DashboardTestTopics
+    from sample_checklists import sample_page
+
+    topics = DashboardTestTopics()
+    names = {topic.get_name() for topic in ntcore.NetworkTableInstance.get_default().get_topics()}
+    assert {widget.settings["topic"] for widget, _ in sample_page().placed} <= names
+    del topics
+
+
 def test_a_low_battery_fails_the_powered_on_step(free_inputs):
     from raptaboard_robot.run import Run
     from sample_checklists import SampleSensors, sample_checklist
