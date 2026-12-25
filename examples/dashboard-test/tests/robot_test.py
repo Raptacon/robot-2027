@@ -1,5 +1,6 @@
 """The standard robot tests, plus checks of the scripted values."""
 
+import gc
 import json
 import math
 import struct
@@ -523,7 +524,13 @@ def test_the_robot_asks_the_dashboard_as_elastics_library_does():
     assert json.loads(messages.get())["title"] == MESSAGES[0][1]
 
 
-def test_the_sample_checklist_can_be_finished():
+@pytest.fixture
+def free_inputs():
+    """Clears up earlier tests' sensors: each holds its DIO until then, and two can't share one."""
+    gc.collect()
+
+
+def test_the_sample_checklist_can_be_finished(free_inputs):
     from raptaboard_robot.run import Run
     from sample_checklists import SampleSensors, SimHands, sample_checklist
 
@@ -562,7 +569,7 @@ def test_the_sample_checklist_can_be_finished():
     assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
 
 
-def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(tmp_path):
+def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, tmp_path):
     import ntcore
     from raptaboard_robot.run import Run
     from sample_checklists import PRETEND_HANDS, SENSORS, SampleCheckout
@@ -598,3 +605,25 @@ def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(tmp_path):
     lower.set_value(False)
     loop()
     assert sensors.lower_blocked()
+
+
+def test_a_low_battery_fails_the_powered_on_step(free_inputs):
+    from raptaboard_robot.run import Run
+    from sample_checklists import SampleSensors, sample_checklist
+    from wpilib.simulation import SystemcoreSim
+
+    run = Run(sample_checklist(SampleSensors(), lambda: True, lambda: False), number=1, now=0.0)
+    while run.place.step.id != "powered":
+        run._go_on(0.0)
+    try:
+        SystemcoreSim.set_vin_voltage(11.0)
+        for loop in range(600):
+            run.update(loop * 0.02)
+        assert run.phase == "failed" and run.results[-1]["measured"] == "11 V"
+        SystemcoreSim.set_vin_voltage(12.6)
+        run.answer({"action": "retry", "run": 1, "path": list(run.place.path), "step": "powered", "try": 1}, now=12.0)
+        for loop in range(60):
+            run.update(12.0 + loop * 0.02)
+        assert run.place.step.kind == "list", "on to the feeder"
+    finally:
+        SystemcoreSim.set_vin_voltage(12.0)

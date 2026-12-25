@@ -16,6 +16,9 @@ starts. Some steps then fail on the first try, so "Try again" can be tried too:
 the upper beam flickers as a loose wire would, the intake sensor is stuck on,
 and the wheel never turns, so its step runs out of time.
 
+The robot also checks its own battery voltage once it's on. In the simulator
+that's 12 V unless you change it.
+
 Two steps need no sensor: connect the Driver Station before the sensors, and disable
 the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
 to tap anything. No step enables the robot, as none runs a motor yet.
@@ -35,7 +38,7 @@ from wpilib.simulation import DIOSim, QuadratureEncoderSim
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from raptaboard_robot import Checklist, beam_break, moved, pressed, seen  # noqa: E402
+from raptaboard_robot import Checklist, beam_break, moved, pressed, seen, within  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 from raptaboard_robot.run import Run  # noqa: E402
 
@@ -65,6 +68,9 @@ class SampleSensors:
         wheel = nt.get_double_topic(SENSORS + "IntakeWheel")
         self._turns = wheel.publish()
         wheel.set_property("unit", "turns")
+        battery = nt.get_double_topic(SENSORS + "BatteryVoltage")
+        self._volts = battery.publish()
+        battery.set_property("unit", "V")
         self.lower_beam = wpilib.DigitalInput(0)
         self.upper_beam = wpilib.DigitalInput(1)
         self.hood_switch = wpilib.DigitalInput(2)
@@ -92,6 +98,10 @@ class SampleSensors:
         """How far the intake's wheel has turned (turns)."""
         return self.wheel.get_distance()
 
+    def battery_volts(self) -> float:
+        """The battery's voltage as the robot measures it (V)."""
+        return wpilib.RobotController.get_battery_voltage()
+
     def publish(self) -> None:
         """Put every sensor's state on the dashboard, in words. Call this every loop."""
         self._words["LowerBeam"].set("broken" if self.lower_blocked() else "clear")
@@ -99,6 +109,7 @@ class SampleSensors:
         self._words["HoodSwitch"].set("pressed" if self.hood_pressed() else "released")
         self._words["IntakeSensor"].set("broken" if self.note_seen() else "clear")
         self._turns.set(self.wheel_turns())
+        self._volts.set(self.battery_volts())
 
 
 # What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
@@ -268,6 +279,14 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "Power on and connect",
         seen(connected, "Waiting for the Driver Station", measured=lambda: "connected"),
         "Passes by itself once the Driver Station is connected, so at once if it already is.",
+    )
+    after_match.watch(
+        "powered",
+        "Battery voltage with the robot on",
+        within(sensors.battery_volts, 12.5, tolerance=0.7, for_s=1.0, unit="V"),
+        "The robot reads its own voltage. Low here but fine on the beak: check the battery's cables and the breaker.",
+        limit_s=10.0,
+        live=[SENSORS + "BatteryVoltage"],
     )
     after_match.sublist(feeder)
     after_match.sublist(intake)
