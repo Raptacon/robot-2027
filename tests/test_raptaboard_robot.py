@@ -275,6 +275,20 @@ class TestFiles:
         page.publish()
         assert "New" in [w["title"] for w in json.loads(shown.get())["tab"]["grid_layout"]["containers"]]
 
+    def test_a_page_can_be_taken_back_and_published_again(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        page.withdraw()  # not published yet: nothing to do
+        page.publish(nt)
+        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        assert topic.exists()
+        page.withdraw()
+        page.withdraw()
+        assert not topic.exists()
+        page.publish(nt)
+        assert topic.exists()
+
     def test_two_pages_cant_share_a_title(self):
         with pytest.raises(PageError, match="title 'A'"):
             Layout(Page("a", "A"), Page("b", "A"))

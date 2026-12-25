@@ -189,6 +189,7 @@ class Page:
 
         Call it once, from ``robot.py``'s ``__init__``. After changing the
         page, call it again: a dashboard that has it open shows the new one.
+        For a page that's only wanted at times, see :meth:`withdraw`.
 
         Args:
             instance: The NetworkTables to use the first time. Left out, the robot's.
@@ -211,6 +212,18 @@ class Page:
             self._topic = nt.get_string_topic(f"/Checkout/Pages/{self.id}").publish_ex("json", {})
             _published.append(self)
         self._topic.set(json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False))
+
+    def withdraw(self) -> None:
+        """Take the page off the dashboard, such as when its test isn't the one picked any more.
+
+        Someone looking at it keeps it until they pick another tab.
+        :meth:`publish` brings it back. Does nothing if it isn't published.
+        """
+        if self._topic is None:
+            return
+        self._topic.close()
+        self._topic = None
+        _published.remove(self)
 
     def save(self, path: str | Path) -> None:
         """Write the page as a layout file. An existing file is replaced.

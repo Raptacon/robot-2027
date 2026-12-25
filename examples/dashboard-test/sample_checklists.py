@@ -43,6 +43,7 @@ from raptaboard_robot import (  # noqa: E402
     Checklist,
     Page,
     beam_break,
+    choices,
     graph,
     moved,
     number,
@@ -52,6 +53,7 @@ from raptaboard_robot import (  # noqa: E402
     switch,
     text,
     toggle_button,
+    toggle_key,
     within,
 )
 from raptaboard_robot.checklists import READINGS  # noqa: E402
@@ -309,6 +311,12 @@ def sample_page() -> Page:
         switch("/DashTest/Toggle", title="The same, as a switch", size=(2, 1)),
         slider("/DashTest/Setpoint", 0, 100, title="Setpoint", size=(3, 1)),
         text("/DashTest/SetpointEcho", title="What the robot got", size=(2, 1)),
+    )
+    page.deck(
+        toggle_key("/DashTest/Toggle", "Toggle"),
+        choices("/DashTest/Setpoint", {"Off": 0, "Half": 50, "Full": 100}),
+        number("/DashTest/Sine", title="Sine", optional=True),
+        graph("/DashTest/Sine", title="Sine", size=(3, 2), optional=True),
     )
     return page
 
