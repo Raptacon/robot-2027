@@ -2,8 +2,8 @@
 Pages: a dashboard tab, and its Stream Deck keys, made by code.
 
 :meth:`Page.row` places widgets left to right, and the next row goes below.
-:meth:`Page.publish` shows it in raptaboard's Utility menu while the robot is
-on, and :meth:`Page.save` writes a layout file for raptaboard to open.
+With :meth:`Page.publish` it's one of the tabs raptaboard's "Robot pages"
+checkbox shows, and :meth:`Page.save` writes a layout file for raptaboard to open.
 
 Example:
     >>> from raptaboard_robot.pages import Page
@@ -185,7 +185,7 @@ class Page:
         return {"id": self.id, "title": self.title, "tab": tab} | ({"decks": decks} if decks else {})
 
     def publish(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
-        """Offer the page in raptaboard's Utility menu (from version 0.8.0). Nothing opens by itself.
+        """Make the page one of raptaboard's Robot pages (from version 0.8.0). Nothing opens by itself.
 
         Call it once, from ``robot.py``'s ``__init__``. After changing the
         page, call it again: a dashboard that has it open shows the new one.

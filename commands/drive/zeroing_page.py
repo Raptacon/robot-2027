@@ -9,8 +9,8 @@ Calibrate button. How to calibrate is in
 The new offsets are in degrees, as in the robot's config file: 12.5 goes in
 as ``12.5 / 360.0``. The robot's log has all four lines ready to paste.
 
-``robot.py`` publishes it, so it's in raptaboard's Utility menu (from version
-0.8.0). To see it without a robot, write it to a file and open that file::
+``robot.py`` publishes it, so it's one of raptaboard's Robot pages (from
+version 0.8.0). To see it without a robot, write it to a file and open that file::
 
     python -m commands.drive.zeroing_page swerve-zeroing.json
 

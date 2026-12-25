@@ -38,7 +38,7 @@ def test_every_topic_is_on_the_robot(control, robot):
         page = zeroing_page([corner.name for corner in robot.drivetrain.config.corners])
         wanted = {w.settings["topic"] for w, _ in page.placed if "topic" in w.settings}
         assert wanted - names() == set()
-        assert "/Checkout/Pages/swerve-zeroing" in names(), "in raptaboard's Utility menu"
+        assert "/Checkout/Pages/swerve-zeroing" in names(), "one of raptaboard's Robot pages"
         press.close()
     everything.close()
 

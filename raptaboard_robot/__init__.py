@@ -5,8 +5,8 @@ A page is ordinary Python, so a loop can make one row per swerve module, and
 a mistake (a misspelled setting, two widgets on top of each other) fails in
 ``python -m robotpy test`` instead of at an event.
 
-``page.publish()`` in ``robot.py`` puts the page in raptaboard's Utility menu
-(from version 0.8.0). ``page.save(...)`` writes a layout file instead, which
+``page.publish()`` in ``robot.py`` makes the page a tab in raptaboard, shown by its
+"Robot pages" checkbox (from version 0.8.0). ``page.save(...)`` writes a layout file instead, which
 raptaboard opens like any other, with no robot.
 
 This folder uses nothing else in this project, so other teams can copy it.

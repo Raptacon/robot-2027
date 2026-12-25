@@ -66,7 +66,7 @@ class MyRobot(commands2.TimedCommandRobot):
         self.teleop = bind_driver_controls(self.inputs, self.drivetrain)
         # Test mode: hold A to run the test picked on the Characterization chooser.
         self.characterization = bind_test_controls(self.inputs, self.drivetrain)
-        # In raptaboard's Utility menu. It only shows readings and starts the calibration.
+        # One of raptaboard's Robot pages. It only shows readings and starts the calibration.
         zeroing_page([corner.name for corner in self.robot_config.corners]).publish()
 
     def drivetrainInit(self) -> Drivetrain:

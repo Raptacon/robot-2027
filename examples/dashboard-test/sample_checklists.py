@@ -301,7 +301,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
 
 
 def sample_page() -> Page:
-    """A page for raptaboard's Utility menu, on topics from ``dashboard_test_topics.py``."""
+    """A page for raptaboard's Robot pages, on topics from ``dashboard_test_topics.py``."""
     page = Page("sample-page", "Sample page")
     page.row(graph("/DashTest/Sine", title="Sine", size=(5, 3)), number("/DashTest/Sine", title="Now"))
     page.row(
