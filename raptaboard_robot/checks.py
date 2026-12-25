@@ -17,6 +17,9 @@ Example:
     >>> feeder.watch("turn", "Turn the roller by hand", moved(lambda: 0.0, at_least=0.5, unit="turns"))
     >>> feeder.watch("beam", "Block the beam", beam_break(lambda: False), ask="Does it show broken?")
 
+Each check but :func:`seen` also brings a widget to its step, showing what the
+robot reads now: a light for a beam or a switch, a number for the others.
+
 Writing your own (most teams never need to): a check is a function that takes
 a :class:`Look` and yields, once a loop, what the operator should do now. It
 gets the next :class:`Look` back, and returns a :class:`Found` when it knows.
@@ -78,11 +81,46 @@ class Found:
     reason: str = ""
 
 
+@dataclass(frozen=True)
+class Reading:
+    """What a check reads, for the dashboard to show on its step.
+
+    Attributes:
+        read: Reads it: a number, or true and false.
+        title: The widget's title.
+        on: What true is called, such as ``"broken"``. Left out, it's a number.
+        off: What false is called.
+        unit: A number's units.
+    """
+
+    read: Callable[[], bool | float]
+    title: str
+    on: str = ""
+    off: str = ""
+    unit: str = ""
+
+
 Watching = Generator[str | Ask, Look, Found]
 """A check that has started."""
 
 Check = Callable[[Look], Watching]
 """A check that can be started, once for each try."""
+
+
+@dataclass(frozen=True)
+class CheckWithReading:
+    """A check that also says what it reads. It's used like any other.
+
+    Attributes:
+        check: The check itself.
+        reading: What it reads.
+    """
+
+    check: Check
+    reading: Reading
+
+    def __call__(self, look: Look) -> Watching:
+        return self.check(look)
 
 
 def _amount(value: float, unit: str) -> str:
@@ -110,7 +148,7 @@ def moved(position: Callable[[], float], *, at_least: float, unit: str = "") -> 
             look = yield f"Move it at least {_amount(at_least, unit)}"
         return Found(True, f"moved {_amount(distance, unit)}")
 
-    return watch
+    return CheckWithReading(watch, Reading(position, "Position", unit=unit))
 
 
 def within(value: Callable[[], float], target: float, *, tolerance: float, for_s: float = 0.5, unit: str = "") -> Check:
@@ -141,7 +179,7 @@ def within(value: Callable[[], float], target: float, *, tolerance: float, for_s
                 return Found(False, _amount(reading, unit), f"It has to stay within {tolerance:g} of {target:g}")
             look = yield f"Waiting for {_amount(target, unit)}"
 
-    return watch
+    return CheckWithReading(watch, Reading(value, "Now", unit=unit))
 
 
 def seen(condition: Callable[[], bool], message: str = "", *, measured: Callable[[], str] = str) -> Check:
@@ -182,7 +220,9 @@ class _Signal:
         return len(self._changes) == FLICKER_CHANGES and self._changes[-1] - self._changes[0] <= 1.0
 
 
-def _on_then_off(read: Callable[[], bool], sticky: bool, on: str, off: str, do: str, keep: str, undo: str) -> Check:
+def _on_then_off(
+    read: Callable[[], bool], sticky: bool, title: str, on: str, off: str, do: str, keep: str, undo: str
+) -> Check:
     """A sensor that goes on and off again; the texts say it in the sensor's own words."""
 
     def watch(look: Look) -> Watching:
@@ -216,7 +256,7 @@ def _on_then_off(read: Callable[[], bool], sticky: bool, on: str, off: str, do: 
             look = yield Ask(f"Seen: {measured}")
         return Found(True, measured)
 
-    return watch
+    return CheckWithReading(watch, Reading(read, title, on, off))
 
 
 def beam_break(broken: Callable[[], bool], *, sticky: bool = False) -> Check:
@@ -237,6 +277,7 @@ def beam_break(broken: Callable[[], bool], *, sticky: bool = False) -> Check:
     return _on_then_off(
         broken,
         sticky,
+        title="Beam",
         on="broken",
         off="clear",
         do="Block the beam",
@@ -259,6 +300,7 @@ def pressed(is_pressed: Callable[[], bool], *, sticky: bool = False) -> Check:
     return _on_then_off(
         is_pressed,
         sticky,
+        title="Switch",
         on="pressed",
         off="released",
         do="Press the switch",

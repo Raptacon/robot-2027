@@ -38,15 +38,15 @@ from wpilib.simulation import DIOSim, QuadratureEncoderSim
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from raptaboard_robot import Checklist, beam_break, moved, pressed, seen, within  # noqa: E402
+from raptaboard_robot import Checklist, beam_break, graph, moved, pressed, seen, within  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 from raptaboard_robot.run import Run  # noqa: E402
 
 PRETEND_HANDS = "/DashTest/PretendHands"
 """Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
 
-SENSORS = "/DashTest/Sensors/"
-"""Where the sensors' states are published, so the operator sees what the robot sees."""
+WHEEL_TURNS = "/DashTest/IntakeWheelTurns"
+"""Where the wheel's turns are published, for a graph. The other steps' checks bring a light or a number themselves."""
 
 COUNTS_PER_TURN = 2048
 """The wheel encoder's pulses in one turn."""
@@ -60,17 +60,9 @@ class SampleSensors:
     """
 
     def __init__(self) -> None:
-        nt = ntcore.NetworkTableInstance.get_default()
-        self._words = {
-            name: nt.get_string_topic(SENSORS + name).publish()
-            for name in ("LowerBeam", "UpperBeam", "HoodSwitch", "IntakeSensor")
-        }
-        wheel = nt.get_double_topic(SENSORS + "IntakeWheel")
+        wheel = ntcore.NetworkTableInstance.get_default().get_double_topic(WHEEL_TURNS)
         self._turns = wheel.publish()
         wheel.set_property("unit", "turns")
-        battery = nt.get_double_topic(SENSORS + "BatteryVoltage")
-        self._volts = battery.publish()
-        battery.set_property("unit", "V")
         self.lower_beam = wpilib.DigitalInput(0)
         self.upper_beam = wpilib.DigitalInput(1)
         self.hood_switch = wpilib.DigitalInput(2)
@@ -103,13 +95,8 @@ class SampleSensors:
         return wpilib.RobotController.get_battery_voltage()
 
     def publish(self) -> None:
-        """Put every sensor's state on the dashboard, in words. Call this every loop."""
-        self._words["LowerBeam"].set("broken" if self.lower_blocked() else "clear")
-        self._words["UpperBeam"].set("broken" if self.upper_blocked() else "clear")
-        self._words["HoodSwitch"].set("pressed" if self.hood_pressed() else "released")
-        self._words["IntakeSensor"].set("broken" if self.note_seen() else "clear")
+        """Put the wheel's turns on the dashboard, for the graph on its step. Call this every loop."""
         self._turns.set(self.wheel_turns())
-        self._volts.set(self.battery_volts())
 
 
 # What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
@@ -218,24 +205,21 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "Block the lower beam",
         beam_break(sensors.lower_blocked),
         "One person holds a hand in the beam, the other watches here.",
-        ask="Is your hand in the beam, and does LowerBeam say broken here?",
-        live=[SENSORS + "LowerBeam"],
+        ask="Is your hand in the beam, and does the light say broken?",
     )
     feeder.watch(
         "upper-beam",
         "Block the upper beam",
         beam_break(sensors.upper_blocked),
         "The pretend hands' first try has a loose wire: it fails, then works.",
-        ask="Is your hand in the beam, and does UpperBeam say broken here?",
-        live=[SENSORS + "UpperBeam"],
+        ask="Is your hand in the beam, and does the light say broken?",
     )
     feeder.watch(
         "hood",
         "Press the hood's lower limit switch",
         pressed(sensors.hood_pressed, sticky=True),
         "One person can do this one: the question comes afterwards.",
-        ask="Did HoodSwitch say pressed here only while you pressed it?",
-        live=[SENSORS + "HoodSwitch"],
+        ask="Did the light say pressed only while you pressed it?",
     )
 
     intake = Checklist(
@@ -246,8 +230,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "Block the intake's sensor",
         beam_break(sensors.note_seen, sticky=True),
         "The pretend hands' first try is stuck on blocked before anyone touches it.",
-        ask="Did IntakeSensor say broken here only while you blocked it?",
-        live=[SENSORS + "IntakeSensor"],
+        ask="Did the light say broken only while you blocked it?",
     )
     intake.watch(
         "wheel",
@@ -255,7 +238,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         moved(sensors.wheel_turns, at_least=1.0, unit="turns"),
         "A full turn. The pretend hands don't move it on the first try, so it runs out of time.",
         limit_s=30.0,
-        live=[SENSORS + "IntakeWheel"],
+        widgets=[graph(WHEEL_TURNS, title="Turns")],
     )
     intake.confirm("belts", "Belts are tight", "Push each belt with a finger: it gives about a centimeter.")
 
@@ -286,7 +269,6 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         within(sensors.battery_volts, 12.5, tolerance=0.7, for_s=1.0, unit="V"),
         "The robot reads its own voltage. Low here but fine on the beak: check the battery's cables and the breaker.",
         limit_s=10.0,
-        live=[SENSORS + "BatteryVoltage"],
     )
     after_match.sublist(feeder)
     after_match.sublist(intake)

@@ -13,7 +13,7 @@ import json
 import ntcore
 import pytest
 
-from raptaboard_robot import Checklist, ChecklistError, beam_break, moved, pressed, seen, within
+from raptaboard_robot import Checklist, ChecklistError, beam_break, graph, light, moved, pressed, seen, within
 from raptaboard_robot.checklists import SKIP_REASONS
 from raptaboard_robot.checkout import Checkout
 from raptaboard_robot.run import Refused, Run
@@ -74,7 +74,9 @@ def one(kind, *args, **more):
 class TestDescribing:
     def test_what_the_dashboard_gets(self):
         feeder = Checklist("feeder", "Feeder", skip_reasons=["Feeder is off"])
-        feeder.watch("beam", "Block it", beam_break(Sensor(False)), "By hand", ask="Broken?", limit_s=60, live=["/a"])
+        feeder.watch(
+            "beam", "Block it", beam_break(Sensor(False)), "By hand", ask="Broken?", limit_s=60, live=["/a"], widgets=[]
+        )
         feeder.confirm("hood", "Hood", skip_reasons=["Hood is locked"])
         after = Checklist("after", "After", when="match", text="Do this first")
         after.enter("volts", "Battery", unit="V", low=0, high=15)
@@ -133,6 +135,36 @@ class TestDescribing:
     def test_mistakes(self, make, says):
         with pytest.raises(ChecklistError, match=says):
             make()
+
+    def test_widgets_on_a_step(self):
+        checklist = Checklist("arm", "Arm")
+        wide = graph("/Telemetry/Arm/angle_rad", size=(4, 2))
+        checklist.confirm("look", "Look", widgets=[wide, light("/Telemetry/Arm/ok")])
+        checklist.watch("beam", "Beam", beam_break(lambda: False))
+        checklist.watch("own", "Own", beam_break(lambda: False), widgets=[wide])
+        checklist.watch("none", "None", beam_break(lambda: False), widgets=[])
+        checklist.watch("seen", "Seen", seen(lambda: True))
+        look, beam, own, *without = [step.shown for step in checklist.steps]
+        assert [(w["type"], w["x"], w["width"]) for w in look["widgets"]] == [
+            ("Graph", 0, 512),
+            ("Boolean Box", 512, 128),
+        ]
+        settings = beam["widgets"][0]["properties"]
+        assert (settings["true_text"], settings["false_text"]) == ("broken", "clear")
+        assert [w["type"] for w in own["widgets"]] == ["Graph"]
+        assert all("widgets" not in step for step in without)
+
+    @pytest.mark.parametrize(
+        ("widgets", "says"),
+        [
+            (light("/a"), "is a list"),
+            ([light("/a", at=(0, 0)), light("/b", at=(0, 0))], "on top of"),
+            ([light("/a", size=(25, 1))], "outside"),
+        ],
+    )
+    def test_mistakes_in_a_steps_widgets(self, widgets, says):
+        with pytest.raises(ChecklistError, match=says):
+            Checklist("arm", "Arm").confirm("look", "Look", widgets=widgets)
 
     def test_mistakes_between_steps_and_lists(self):
         a, b = one("confirm"), Checklist("b", "B")
@@ -616,6 +648,35 @@ class TestOnNetworkTables:
         state = dashboard.tap("end", run=1)
         assert (state["phase"], state["result"], state["next_run"]) == ("finished", "stopped", 2)
         assert dashboard.read("LastRun")["results"] == state["results"]
+
+    def test_what_a_check_reads_is_shown_on_its_step(self, nt):
+        beam, turns = Sensor(True), Sensor(1.5)
+        checklist = Checklist("arm", "Arm")
+        checklist.watch("beam", "Beam", beam_break(beam))
+        checklist.watch("turn", "Turn", moved(turns, at_least=1, unit="turns"))
+        checklist.watch("odd", "Odd", moved(lambda: 1 / 0, at_least=1))
+        self.now = 0.0
+        checkout = Checkout(instance=nt, clock=lambda: self.now)
+        checkout.add(checklist)
+        dashboard = Dashboard(nt, checkout)
+        steps = dashboard.read("Lists/arm")["steps"]
+        light, number = (step["widgets"][0]["properties"]["topic"] for step in steps[:2])
+        assert (light, number) == ("/Checkout/Readings/arm/beam", "/Checkout/Readings/arm/turn")
+        shown = nt.get_boolean_topic(light).subscribe(False)
+        dashboard.begin("arm")
+        assert shown.get()
+        # Stuck on: it failed, and the light still follows the sensor.
+        assert checkout.run.phase == "failed"
+        beam.value = False
+        checkout.periodic(enabled=False)
+        assert not shown.get()
+        assert not nt.get_topic(number).exists(), "only the step it's at"
+        here = {"run": 1, "path": ["arm"], "try": 1}
+        dashboard.tap("next", step="beam", **here)
+        assert nt.get_double_topic(number).subscribe(0.0).get() == 1.5
+        # A sensor that can't be read fails its step, and the robot goes on.
+        dashboard.tap("skip", step="turn", reason="Later", **here)
+        assert checkout.run.phase == "failed" and "mistake" in checkout.run.message
 
     def test_what_begin_refuses(self, nt):
         dashboard = self.start(nt)

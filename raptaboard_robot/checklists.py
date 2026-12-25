@@ -27,7 +27,10 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from raptaboard_robot.checks import Check
+from raptaboard_robot.catalog import PageError
+from raptaboard_robot.checks import Check, CheckWithReading, Reading
+from raptaboard_robot.pages import Page
+from raptaboard_robot.widgets import Widget, light, number
 
 SKIP_REASONS = (
     "Not testable in current location",
@@ -46,6 +49,13 @@ MAX_LIMIT_S = 600.0
 """The longest time limit a step can have, seconds."""
 
 
+READINGS = "/Checkout/Readings"
+"""Where what a check reads is published, under its list's id and its step's."""
+
+MOST_CELLS = 24
+"""The most grid cells a step's widgets can take, across or down."""
+
+
 class ChecklistError(ValueError):
     """A mistake in a checklist, with what to change."""
 
@@ -53,6 +63,26 @@ class ChecklistError(ValueError):
 def _check_id(what: str, id: str) -> None:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", id):
         raise ChecklistError(f"{what} id {id!r} can only have small letters, digits and '-' (64 at most).")
+
+
+def _reading_widget(reading: Reading, topic: str) -> Widget:
+    """The widget a check brings: a light with its words, or a number."""
+    if not reading.on:
+        return number(topic, title=reading.title, unit=reading.unit or None, size=(2, 1))
+    # Neither green nor red: whether broken is right depends on the step.
+    return light(
+        topic,
+        title=reading.title,
+        size=(2, 1),
+        show_text=True,
+        true_text=reading.on,
+        false_text=reading.off,
+        true_color="#FFB300",
+        false_color="#424242",
+        true_text_color="#000000",
+        false_text_color="#FFFFFF",
+        font_size=32.0,
+    )
 
 
 @dataclass(frozen=True)
@@ -79,6 +109,11 @@ class Step:
     def verdict(self) -> str:
         """Who decides a ``watch`` step: ``robot``, ``operator`` or ``both``."""
         return self.shown.get("verdict", "robot")
+
+    @property
+    def reading(self) -> Reading | None:
+        """What its check reads, if it says."""
+        return self.check.reading if isinstance(self.check, CheckWithReading) else None
 
 
 class Checklist:
@@ -120,6 +155,21 @@ class Checklist:
                 raise ChecklistError(f"{where}: a skip reason needs 1 to 80 letters, not {reason!r}.")
         return reasons
 
+    @staticmethod
+    def _placed(where: str, widgets: Iterable[Widget]) -> list[dict[str, Any]]:
+        """The step's widgets as a layout file has them, placed as on a page."""
+        if isinstance(widgets, Widget):
+            raise ChecklistError(f"{where}: widgets is a list, such as [light(...)].")
+        page = Page("step", "Widgets")
+        try:
+            page.row(*widgets)
+        except PageError as error:
+            raise ChecklistError(f"{where}: {error}") from error
+        for widget, at in page.placed:
+            if any(at[i] + widget.page_size()[i] > MOST_CELLS for i in (0, 1)):
+                raise ChecklistError(f"{where}: {widget.title!r} is outside the {MOST_CELLS} by {MOST_CELLS} cells.")
+        return page.tabs()[0]["grid_layout"]["containers"]
+
     def _add(
         self,
         id: str,
@@ -131,6 +181,7 @@ class Checklist:
         settings: dict[str, Any] | None = None,
         check: Check | None = None,
         checklist: "Checklist | None" = None,
+        widgets: Iterable[Widget] = (),
     ) -> None:
         where = f"{self.title}, step {id!r}"
         _check_id(f"{self.title}: step", id)
@@ -147,13 +198,22 @@ class Checklist:
             if wrong := [topic for topic in topics if not topic.startswith("/")]:
                 raise ChecklistError(f"{where}: live topic {wrong[0]!r} has to start with '/'.")
             shown["live"] = topics
+        if placed := self._placed(where, widgets):
+            shown["widgets"] = placed
         shown |= settings or {}
         if own := self._reasons(where, skip_reasons, ()):
             shown["skip_reasons"] = list(self._reasons(where, own, self.skip_reasons))
         self.steps.append(Step(id, kind, title, shown, check, checklist))
 
     def confirm(
-        self, id: str, title: str, text: str = "", *, live: Iterable[str] = (), skip_reasons: Iterable[str] = ()
+        self,
+        id: str,
+        title: str,
+        text: str = "",
+        *,
+        live: Iterable[str] = (),
+        widgets: Iterable[Widget] = (),
+        skip_reasons: Iterable[str] = (),
     ) -> None:
         """Add a step the operator looks at and passes or fails.
 
@@ -162,12 +222,14 @@ class Checklist:
             title: What to do, in a few words.
             text: The full instructions.
             live: Topics to show beside it, such as ``["/Telemetry/Feeder/beamBroken"]``.
+            widgets: Widgets to show with it, such as ``[graph("/Telemetry/Arm/angle_rad")]``, side by
+                side unless made with ``at``. They're for looking at: they take no taps.
             skip_reasons: This step's own reasons to skip it, offered first.
 
         Raises:
             ChecklistError: If something here can't work.
         """
-        self._add(id, "confirm", title, text, live, skip_reasons)
+        self._add(id, "confirm", title, text, live, skip_reasons, widgets=widgets)
 
     def watch(
         self,
@@ -180,6 +242,7 @@ class Checklist:
         verdict: str = "",
         limit_s: float | None = None,
         live: Iterable[str] = (),
+        widgets: Iterable[Widget] | None = None,
         skip_reasons: Iterable[str] = (),
     ) -> None:
         """Add a step the robot watches for, such as a beam being blocked.
@@ -196,6 +259,8 @@ class Checklist:
             limit_s: Fail after this long, seconds, not counting the wait for an answer.
                 Left out, it waits.
             live: Topics to show beside it.
+            widgets: Widgets to show with it, for looking at. Left out, the check's own: a
+                light for a beam or a switch, a number for a position. ``[]`` shows none.
             skip_reasons: This step's own reasons to skip it, offered first.
 
         Raises:
@@ -216,7 +281,10 @@ class Checklist:
             if not 0 < limit_s <= MAX_LIMIT_S:
                 raise ChecklistError(f"{where}: limit_s is more than 0 and at most {MAX_LIMIT_S:g}, not {limit_s}.")
             settings["limit_s"] = limit_s
-        self._add(id, "watch", title, text, live, skip_reasons, settings, check=check)
+        if widgets is None:
+            reading = check.reading if isinstance(check, CheckWithReading) else None
+            widgets = [] if reading is None else [_reading_widget(reading, f"{READINGS}/{self.id}/{id}")]
+        self._add(id, "watch", title, text, live, skip_reasons, settings, check=check, widgets=widgets)
 
     def enter(
         self,
@@ -230,6 +298,7 @@ class Checklist:
         choices: Iterable[str] = (),
         words: bool = False,
         live: Iterable[str] = (),
+        widgets: Iterable[Widget] = (),
         skip_reasons: Iterable[str] = (),
     ) -> None:
         """Add a step where the operator enters a number, or picks one of ``choices``.
@@ -244,6 +313,8 @@ class Checklist:
             choices: Things to pick from, instead of a number.
             words: Take any text, instead of a number.
             live: Topics to show beside it.
+            widgets: Widgets to show with it, such as ``[graph("/Telemetry/Arm/angle_rad")]``, side by
+                side unless made with ``at``. They're for looking at: they take no taps.
             skip_reasons: This step's own reasons to skip it, offered first.
 
         Raises:
@@ -266,7 +337,7 @@ class Checklist:
         settings["value"] = "choice" if picks else "text" if words else "number"
         if picks:
             settings["choices"] = picks
-        self._add(id, "enter", title, text, live, skip_reasons, settings)
+        self._add(id, "enter", title, text, live, skip_reasons, settings, widgets=widgets)
 
     def sublist(
         self, checklist: "Checklist", *, id: str = "", title: str = "", text: str = "", skip_reasons: Iterable[str] = ()

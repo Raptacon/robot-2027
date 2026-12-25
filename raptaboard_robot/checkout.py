@@ -30,7 +30,7 @@ from typing import Any
 
 import ntcore
 
-from raptaboard_robot.checklists import Checklist, ChecklistError
+from raptaboard_robot.checklists import READINGS, Checklist, ChecklistError
 from raptaboard_robot.run import NAME_LENGTH, Refused, Run
 
 FORMAT = 1
@@ -66,6 +66,7 @@ class Checkout:
         self._lists: dict[str, Checklist] = {}
         self._published: dict[str, ntcore.StringPublisher] = {}
         self._sent: dict[str, str] = {}
+        self._readings: dict[str, ntcore.BooleanPublisher | ntcore.DoublePublisher] = {}
         self._last_run = 0
         self._names: list[str] = []
         self._offer = ""
@@ -132,6 +133,7 @@ class Checkout:
         if self._going():
             self.run.update(now)
         self._show_state()
+        self._show_reading()
 
     def _going(self) -> bool:
         return self.run is not None and self.run.phase != "finished"
@@ -203,6 +205,24 @@ class Checkout:
         if self._answered:
             state["answered"] = self._answered
         self._publish("State", state)
+
+    def _show_reading(self) -> None:
+        """What the step's check reads now, for the widget on the step."""
+        if not self._going():
+            return
+        place = self.run.place
+        reading = place.step.reading
+        if reading is None:
+            return
+        name = f"{READINGS}/{place.path[-1]}/{place.step.id}"
+        try:
+            value = bool(reading.read()) if reading.on else float(reading.read())
+        except Exception:
+            return  # The check fails its step with the reason.
+        if name not in self._readings:
+            topic = self._nt.get_boolean_topic(name) if reading.on else self._nt.get_double_topic(name)
+            self._readings[name] = topic.publish()
+        self._readings[name].set(value)
 
     def _publish(self, name: str, value: dict[str, Any]) -> None:
         text = json.dumps(value, ensure_ascii=False)
