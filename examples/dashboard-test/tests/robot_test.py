@@ -565,13 +565,14 @@ def test_the_sample_checklist_can_be_finished():
 def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(tmp_path):
     import ntcore
     from raptaboard_robot.run import Run
-    from sample_checklists import PRETEND_HANDS, SampleCheckout
+    from sample_checklists import PRETEND_HANDS, SENSORS, SampleCheckout
     from wpilib.simulation import DIOSim
 
     sample = SampleCheckout(tmp_path)
     hands = ntcore.NetworkTableInstance.get_default().get_boolean_topic(PRETEND_HANDS).get_entry(False)
     sensors = sample.sensors
     lower = DIOSim(sensors.lower_beam)
+    shown = ntcore.NetworkTableInstance.get_default().get_string_topic(SENSORS + "LowerBeam").subscribe("")
 
     def loop():
         sample.periodic(enabled=False, connected=True)
@@ -584,6 +585,8 @@ def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(tmp_path):
     for _ in range(3):
         loop()
         assert sensors.lower_blocked(), "set by hand, and left alone"
+        assert shown.get() == "broken", "the operator sees it, to answer the question"
+    assert run.place.step.shown["live"] == [SENSORS + "LowerBeam"]
 
     lower.set_value(True)
     hands.set(True)

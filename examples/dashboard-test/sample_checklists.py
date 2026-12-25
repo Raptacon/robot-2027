@@ -45,6 +45,9 @@ BATTERY = "/DashTest/BatteryVoltage"
 PRETEND_HANDS = "/DashTest/PretendHands"
 """Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
 
+SENSORS = "/DashTest/Sensors/"
+"""Where the sensors' states are published, so the operator sees what the robot sees."""
+
 COUNTS_PER_TURN = 2048
 """The wheel encoder's pulses in one turn."""
 
@@ -57,6 +60,14 @@ class SampleSensors:
     """
 
     def __init__(self) -> None:
+        nt = ntcore.NetworkTableInstance.get_default()
+        self._words = {
+            name: nt.get_string_topic(SENSORS + name).publish()
+            for name in ("LowerBeam", "UpperBeam", "HoodSwitch", "IntakeSensor")
+        }
+        wheel = nt.get_double_topic(SENSORS + "IntakeWheel")
+        self._turns = wheel.publish()
+        wheel.set_property("unit", "turns")
         self.lower_beam = wpilib.DigitalInput(0)
         self.upper_beam = wpilib.DigitalInput(1)
         self.hood_switch = wpilib.DigitalInput(2)
@@ -83,6 +94,14 @@ class SampleSensors:
     def wheel_turns(self) -> float:
         """How far the intake's wheel has turned (turns)."""
         return self.wheel.get_distance()
+
+    def publish(self) -> None:
+        """Put every sensor's state on the dashboard, in words. Call this every loop."""
+        self._words["LowerBeam"].set("broken" if self.lower_blocked() else "clear")
+        self._words["UpperBeam"].set("broken" if self.upper_blocked() else "clear")
+        self._words["HoodSwitch"].set("pressed" if self.hood_pressed() else "released")
+        self._words["IntakeSensor"].set("broken" if self.note_seen() else "clear")
+        self._turns.set(self.wheel_turns())
 
 
 # What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
@@ -191,21 +210,24 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "Block the lower beam",
         beam_break(sensors.lower_blocked),
         "One person holds a hand in the beam, the other watches here.",
-        ask="Is your hand in the beam, and does it show broken?",
+        ask="Is your hand in the beam, and does LowerBeam say broken here?",
+        live=[SENSORS + "LowerBeam"],
     )
     feeder.watch(
         "upper-beam",
         "Block the upper beam",
         beam_break(sensors.upper_blocked),
         "The pretend hands' first try has a loose wire: it fails, then works.",
-        ask="Is your hand in the beam, and does it show broken?",
+        ask="Is your hand in the beam, and does UpperBeam say broken here?",
+        live=[SENSORS + "UpperBeam"],
     )
     feeder.watch(
         "hood",
         "Press the hood's lower limit switch",
         pressed(sensors.hood_pressed, sticky=True),
         "One person can do this one: the question comes afterwards.",
-        ask="Did you press it once?",
+        ask="Did HoodSwitch say pressed here only while you pressed it?",
+        live=[SENSORS + "HoodSwitch"],
     )
 
     intake = Checklist(
@@ -216,7 +238,8 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "Block the intake's sensor",
         beam_break(sensors.note_seen, sticky=True),
         "The pretend hands' first try is stuck on blocked before anyone touches it.",
-        ask="Did it show blocked only while you blocked it?",
+        ask="Did IntakeSensor say broken here only while you blocked it?",
+        live=[SENSORS + "IntakeSensor"],
     )
     intake.watch(
         "wheel",
@@ -224,6 +247,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         moved(sensors.wheel_turns, at_least=1.0, unit="turns"),
         "A full turn. The pretend hands don't move it on the first try, so it runs out of time.",
         limit_s=30.0,
+        live=[SENSORS + "IntakeWheel"],
     )
     intake.confirm("belts", "Belts are tight", "Push each belt with a finger: it gives about a centimeter.")
 
@@ -297,4 +321,5 @@ class SampleCheckout:
             self._hands.periodic(self.checkout.run, time.monotonic())
         elif self._hands is not None:
             self._hands.let_go()
+        self.sensors.publish()
         self.checkout.periodic(enabled=enabled)
