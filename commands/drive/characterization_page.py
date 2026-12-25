@@ -22,10 +22,13 @@ Example:
 
 import sys
 
-from raptaboard_robot import Page, label, widget
+from raptaboard_robot import Page, label, text, widget
 
 CHOOSER = "/Tunables/Characterization"
 """The chooser (``utils/sysid/chooser.py``)."""
+
+MODE = "/Telemetry/Health/DriverStation/mode"
+"""The robot's mode now (``subsystem/health/driver_station.py``)."""
 
 BLOCKS = ("Module check", "SysId steer", "Steer step test")
 """The tests to run with the robot on blocks. A new test goes here or in ``CARPET``."""
@@ -47,8 +50,9 @@ def characterization_page() -> Page:
         label("On CARPET, clear space: " + ", ".join(CARPET), size=(5, 1), background_color="#4D3A1F"),
     )
     page.row(
-        label("Switch to Utility and enable. Nothing moves yet", size=(4, 1)),
-        label("Hold A to run it. Let go to stop at once", size=(5, 1)),
+        label("Switch to Utility and enable. Nothing moves yet", size=(3, 1)),
+        text(MODE, title="The robot is in", size=(2, 1)),
+        label("Hold A to run it. Let go to stop at once", size=(4, 1)),
     )
     return page
 

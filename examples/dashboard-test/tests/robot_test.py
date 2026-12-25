@@ -641,3 +641,42 @@ def test_a_low_battery_fails_the_powered_on_step(free_inputs):
         assert run.place.step.kind == "list", "on to the feeder"
     finally:
         SystemcoreSim.set_vin_voltage(12.0)
+
+
+def test_the_sample_menus_follow_the_mode_and_their_topics_are_published():
+    import json
+
+    import ntcore
+    import tunables
+    import wpilib
+    from dashboard_test_topics import DashboardTestTopics
+    from sample_menus import SampleMenus
+
+    network = ntcore.NetworkTableInstance.get_default()
+    # The robot does this as it starts, so its tunables are on NetworkTables.
+    tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
+    topics = DashboardTestTopics()
+    menus = SampleMenus()
+
+    def there() -> set[str]:
+        found = {}
+        for topic in network.get_topics("/Checkout/Bar/"):
+            item = json.loads(network.get_entry(topic.get_name()).get_string("{}"))
+            found[item["title"]] = item["topic"]
+        names = {topic.get_name() for topic in network.get_topics()}
+        for topic in found.values():
+            assert topic in names or f"{topic}/options" in names, topic
+        return set(found)
+
+    try:
+        menus.periodic(enabled=False, utility=False)
+        assert there() == {"Auto", "Quiet", "Battery"}
+        menus.periodic(enabled=False, utility=True)
+        assert there() == {"Test", "Quiet", "Battery"}
+        menus.periodic(enabled=True, utility=True)
+        assert there() == {"Test"}
+        menus.periodic(enabled=True, utility=False)
+        assert there() == set()
+    finally:
+        tunables.TunableRegistry.reset()
+    del topics

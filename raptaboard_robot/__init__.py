@@ -31,6 +31,13 @@ Some steps ask a person, and some the robot decides by watching its sensors:
     >>> after_match.confirm("look", "Nothing loose or bent")
     >>> after_match.watch("beam", "Block the feeder's beam", beam_break(lambda: False), ask="Does it show broken?")
 
+A menu, checkbox or label can also go at the top of raptaboard's window, there
+whatever tab is open (``raptaboard_robot/menus.py``):
+
+    >>> from raptaboard_robot import chooser, menu_add, menu_remove
+    >>> menu_add("Auto", chooser("/Tunables/Auto mode"))
+    >>> menu_remove("Auto")
+
 ``raptaboard_robot/checkout.py`` puts them on the dashboard (raptaboard 0.8.0
 shows them), ``raptaboard_robot/checks.py`` has every check.
 """
@@ -39,6 +46,7 @@ from raptaboard_robot.catalog import PageError
 from raptaboard_robot.checklists import Checklist, ChecklistError
 from raptaboard_robot.checks import beam_break, moved, pressed, seen, within
 from raptaboard_robot.deck import choices, hold_key, set_key, step, toggle_key
+from raptaboard_robot.menus import MenuItem, checkbox, chooser, info, menu_add, menu_remove
 from raptaboard_robot.pages import Layout, Page
 from raptaboard_robot.widgets import (
     Widget,
@@ -64,21 +72,27 @@ __all__ = [
     "Checklist",
     "ChecklistError",
     "Layout",
+    "MenuItem",
     "Page",
     "PageError",
     "Widget",
     "beam_break",
     "camera",
+    "checkbox",
     "choices",
+    "chooser",
     "command",
     "field",
     "gauge",
     "graph",
     "heading",
     "hold_key",
+    "info",
     "label",
     "light",
     "line",
+    "menu_add",
+    "menu_remove",
     "moved",
     "number",
     "pid",
