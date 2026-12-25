@@ -530,7 +530,7 @@ def test_the_sample_checklist_can_be_finished():
     now = 0.0
     connected, enabled = False, True
     run = Run(sample_checklist(lambda: connected, lambda: enabled, lambda: now), number=1, by="Sam", now=now)
-    entered = {"resting": 12.7, "battery": "Red 2", "remember": "New bumper"}
+    entered = {"resting": 12.7, "battery": 12, "remember": "New bumper"}
     failed = []
     while run.phase != "finished":
         assert now < 300.0, f"stuck at {run.place.step.id}: {run.phase} {run.message}"

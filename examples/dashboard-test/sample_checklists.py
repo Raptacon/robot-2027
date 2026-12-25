@@ -11,8 +11,8 @@ someone at the robot did what the step says. Some fail on the first try, so
 - **Intake sensor:** stuck on for the first try, as a cut wire can look.
 - **Wheel:** never turns on the first try, so the step runs out of time.
 
-The two steps near the end are real: connect the Driver Station, and disable
-the robot. Each passes by itself as soon as robot code sees it, so nobody has
+Two steps are real: connect the Driver Station before the sensors, and disable
+the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
 to tap anything. No step enables the robot, as none runs a motor yet.
 
 Nothing here moves a robot.
@@ -155,17 +155,14 @@ def sample_checklist(
     after_match.enter(
         "resting", "Battery's resting voltage", "From the battery beak.", unit="V", low=0, high=15, live=[BATTERY]
     )
-    after_match.enter("battery", "Which battery goes in next?", choices=["Red 1", "Red 2", "Blue 1", "Blue 2"])
-    after_match.sublist(feeder)
-    after_match.sublist(intake)
-    # Robot code keeps the run, so a restart ends it: change the battery before
-    # starting the list, or after it.
     after_match.watch(
         "connect",
         "Power on and connect",
         seen(connected, "Waiting for the Driver Station", measured=lambda: "connected"),
         "Passes by itself once the Driver Station is connected, so at once if it already is.",
     )
+    after_match.sublist(feeder)
+    after_match.sublist(intake)
     after_match.watch(
         "disable",
         "Disable the robot",
@@ -173,6 +170,14 @@ def sample_checklist(
         "Passes by itself, so at once if it already is.",
     )
     after_match.enter("remember", "Anything for the next match?", words=True, skip_reasons=["Nothing to add"])
+    # Last, as robot code keeps the run: powering off to change the battery ends it.
+    after_match.enter(
+        "battery",
+        "Enter battery number",
+        "The one that goes in next. Change it after this step, once the list is done.",
+        low=1,
+        high=99,
+    )
     return after_match
 
 
