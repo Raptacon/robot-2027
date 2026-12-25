@@ -1,10 +1,7 @@
 # Dashboard test robot: RobotPy 2027 beta (SystemCore), Python 3.12-3.15.
-# Newer than the main robot's requirements.txt (RobotPy 2027 alpha 8), which
-# can't move yet: robotpy-rev 2027.0.0a9 requires wpilib==2027.0.0a8 exactly,
-# and REV, CTRE and PhotonVision have no beta builds. This example uses none
-# of them, so it installs on its own, in an environment of its own:
-#   python3.15 -m venv .venv-beta
-#   .venv-beta/bin/pip install --pre -r requirements.txt
+# The same RobotPy as the main robot's requirements.txt, so one environment
+# runs both. From the repo's top folder:
+#   pip install --pre -r requirements.txt -r examples/dashboard-test/requirements.txt
 robotpy[all]==2027.1.0b1
 # The pretend cameras (sim_cameras.py): WPILib's camera server, and OpenGL to draw what they see.
 robotpy-cscore==2027.1.0b1

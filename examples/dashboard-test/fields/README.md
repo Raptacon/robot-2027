@@ -7,7 +7,7 @@
 AprilTag layout, in WPILib 2027's field frame: the origin at the center of the field on the floor,
 +X toward the blue alliance wall, +Y to the left facing +X.
 
-It's here because RobotPy 2027 (alpha 8 and beta 1) has no AprilTag field layouts
+It's here because RobotPy 2027 (beta 1) has no AprilTag field layouts
 (`robotpy_apriltag.AprilTagFieldLayout` is gone), and `dashboard_test_topics.py` needs the tags'
 places to work out which ones the cameras would see (`SeenTags`).
 

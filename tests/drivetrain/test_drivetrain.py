@@ -15,6 +15,7 @@ A dead or slow absolute encoder can't be made in the CANcoder simulator, so
 those checks are in test_module.py, on the module alone.
 """
 
+import dataclasses
 import doctest
 import importlib
 import math
@@ -44,13 +45,16 @@ class TestDriftWhileRotating:
 
     SPEEDS = ChassisSpeeds(vx_mps=1.5, vy_mps=0.0, omega_rad_per_s=2.0)
 
-    def test_odometry_matches_truth(self, sim_drive):
-        sim = sim_drive()
+    @pytest.mark.parametrize(("encoder_period_ms", "within_m"), [(5, 0.04), (CONFIG.spark.encoder_period_ms, 0.15)])
+    def test_odometry_matches_truth(self, sim_drive, encoder_period_ms, within_m):
+        """The wheels are read up to one encoder period late and the gyro isn't, so a longer period drifts more."""
+        spark = dataclasses.replace(CONFIG.spark, encoder_period_ms=encoder_period_ms)
+        sim = sim_drive(dataclasses.replace(CONFIG, spark=spark))
         sim.run(3.0, self.SPEEDS)
         truth = sim.true_pose
         assert truth.x_m > 4.0  # it really drove about 4.2 m
         pose = sim.drivetrain.pose
-        assert math.hypot(pose.x - truth.x_m, pose.y - truth.y_m) < 0.01
+        assert math.hypot(pose.x - truth.x_m, pose.y - truth.y_m) < within_m
         assert angle_error(pose.rotation().radians(), truth.heading_rad) < math.radians(0.5)
 
     @pytest.mark.xfail(
@@ -111,8 +115,12 @@ class TestSeedingAndHealth:
         sim.run(0.1)
         module = sim.drivetrain.modules[0]
         module.io.reset_steer_angle(module.angle_rad + math.radians(10))  # steer encoder jumps 10 degrees
-        sim.run(0.06)
-        assert module.reseed_count == 1
+        sim.run(0.1)
+        # Twice if the first new reading hadn't arrived a loop later, but then no more.
+        reseeds = module.reseed_count
+        assert reseeds in (1, 2)
+        sim.run(0.2)
+        assert module.reseed_count == reseeds
         assert angle_error(module.angle_rad, sim.true_angles()[0]) < math.radians(0.5)
 
     def test_stopped_wheel_keeps_its_angle(self, sim_drive):
