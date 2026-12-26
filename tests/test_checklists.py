@@ -13,7 +13,19 @@ import json
 import ntcore
 import pytest
 
-from raptaboard_robot import Checklist, ChecklistError, beam_break, graph, light, moved, pressed, seen, within
+from raptaboard_robot import (
+    Checklist,
+    ChecklistError,
+    Page,
+    beam_break,
+    graph,
+    light,
+    moved,
+    number,
+    pressed,
+    seen,
+    within,
+)
 from raptaboard_robot.checklists import SKIP_REASONS
 from raptaboard_robot.checkout import Checkout
 from raptaboard_robot.run import Refused, Run
@@ -802,6 +814,37 @@ class TestOnNetworkTables:
         assert dashboard.tap("end", run=1, path=["after"], step="look", **{"try": 1})["phase"] == "finished"
         dashboard.checkout.periodic(enabled=False)
         assert "offer" not in dashboard.read("State")
+
+    def test_a_steps_page_is_published_with_the_list(self, nt):
+        dashboard = self.start(nt)
+        arm, motor = Page("arm", "Arm"), Page("motor", "Arm motor")
+        for page in (arm, motor):
+            page.row(number("/Telemetry/Arm/rpm"))
+        inner = Checklist("motor-list", "Motor")
+        inner.confirm("spin", "Spin it", page=motor)
+        inner.enter("speed", "How fast?", page=arm)
+        outer = Checklist("arm-list", "Arm", page=arm)
+        outer.confirm("turn", "Turn it")
+        outer.sublist(inner)
+        dashboard.checkout.add(outer)
+        assert dashboard.read("Lists/arm-list")["page"] == "arm"
+        assert "page" not in dashboard.read("Lists/arm-list")["steps"][0]
+        assert [step["page"] for step in dashboard.read("Lists/motor-list")["steps"]] == ["motor", "arm"]
+        assert [dashboard.read(f"Pages/{id}")["title"] for id in ("arm", "motor")] == ["Arm", "Arm motor"]
+        arm.withdraw()
+        motor.withdraw()
+
+    def test_a_steps_page_with_a_mistake(self):
+        checklist = Checklist("arm", "Arm", page=Page("arm", "Arm"))
+        checklist.confirm("turn", "Turn it")
+        with pytest.raises(ChecklistError, match="has no widgets"):
+            checklist.check()
+        checklist.page.row(number("/a"))
+        other = Page("arm", "Another arm")
+        other.row(number("/b"))
+        checklist.confirm("spin", "Spin it", page=other)
+        with pytest.raises(ChecklistError, match="two different pages"):
+            checklist.check()
 
     def test_two_lists_with_one_id(self, nt):
         dashboard = self.start(nt)

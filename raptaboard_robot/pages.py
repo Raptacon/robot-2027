@@ -17,6 +17,7 @@ Example:
 
 import json
 import re
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,7 @@ class Page:
         self.title = title
         self.placed: list[Placed] = []
         self.decks: dict[str, list[Placed]] = {}
+        self._offer: int | None = None
         self._topic: ntcore.StringPublisher | None = None
         self._format: ntcore.IntegerPublisher | None = None
 
@@ -182,7 +184,13 @@ class Page:
     def to_dict(self) -> dict[str, Any]:
         """The page as the dashboard gets it (raptaboard's ``schemas/checkout/page.schema.json``)."""
         tab, *decks = self.tabs()
-        return {"id": self.id, "title": self.title, "tab": tab} | ({"decks": decks} if decks else {})
+        shown = {"id": self.id, "title": self.title, "tab": tab} | ({"decks": decks} if decks else {})
+        return shown | ({} if self._offer is None else {"offer": self._offer})
+
+    @property
+    def published(self) -> bool:
+        """Whether the page is on the dashboard now."""
+        return self._topic is not None
 
     def publish(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
         """Make the page one of raptaboard's Robot pages (from version 0.8.0). Nothing opens by itself.
@@ -213,6 +221,29 @@ class Page:
             _published.append(self)
         self._topic.set(json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False))
 
+    def offer(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
+        """Suggest opening the page, such as when its test is picked. Publishes it if it isn't yet.
+
+        The dashboard shows a notice while the robot is disabled, with "Open it" and
+        "Not now". Nothing opens by itself. Call it once each time, not every loop: each
+        call asks again. :meth:`withdraw` takes the notice away with the page.
+
+        Args:
+            instance: The NetworkTables to use the first time. Left out, the robot's.
+
+        Raises:
+            PageError: If the page has no widgets.
+
+        Example:
+            .. code-block:: python
+
+                # in robot.py, when Utility mode starts
+                self.wheel_page.offer()
+        """
+        # Different every time, also after robot code restarts, so the dashboard can tell.
+        self._offer = max(time.time_ns() // 1_000_000, (self._offer or 0) + 1)
+        self.publish(instance)
+
     def withdraw(self) -> None:
         """Take the page off the dashboard, such as when its test ends.
 
@@ -234,6 +265,7 @@ class Page:
             return
         self._topic.close()
         self._topic = None
+        self._offer = None
         _published.remove(self)
 
     def save(self, path: str | Path) -> None:

@@ -296,6 +296,28 @@ class TestFiles:
         page.publish(nt)
         assert topic.exists()
 
+    def test_a_page_can_be_offered(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        shown = nt.get_string_topic("/Checkout/Pages/flywheel").subscribe("")
+        page.publish(nt)
+        assert "offer" not in json.loads(shown.get())
+        page.offer()
+        first = json.loads(shown.get())["offer"]
+        # Changing the page asks nobody again. Offering it again does, even at once.
+        page.publish()
+        assert json.loads(shown.get())["offer"] == first
+        page.offer()
+        assert json.loads(shown.get())["offer"] > first
+        page.withdraw()
+        page.publish(nt)
+        assert "offer" not in json.loads(shown.get())
+        page.withdraw()
+        page.offer(nt)  # publishes it too
+        assert json.loads(shown.get())["offer"] > first
+        page.withdraw()
+
     def test_two_pages_cant_share_a_title(self):
         with pytest.raises(PageError, match="title 'A'"):
             Layout(Page("a", "A"), Page("b", "A"))

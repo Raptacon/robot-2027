@@ -643,6 +643,26 @@ def test_a_low_battery_fails_the_powered_on_step(free_inputs):
         SystemcoreSim.set_vin_voltage(12.0)
 
 
+def test_the_sample_page_is_offered_when_a_dashboard_asks(free_inputs, tmp_path):
+    """Tests written by Claude."""
+    import ntcore
+    from sample_checklists import OFFER_PAGE, SampleCheckout
+
+    network = ntcore.NetworkTableInstance.get_default()
+    sample = SampleCheckout(tmp_path)
+    page = network.get_string_topic("/Checkout/Pages/sample-page").subscribe("{}")
+    ask = network.get_boolean_topic(OFFER_PAGE).get_entry(False)
+    sample.periodic(enabled=False, connected=True)
+    assert "offer" not in json.loads(page.get())
+    ask.set(True)
+    sample.periodic(enabled=False, connected=True)
+    assert json.loads(page.get())["offer"] > 0
+    assert not ask.get()
+    # The wheel step's own page is there too.
+    wheel = network.get_string_topic("/Checkout/Pages/sample-intake").subscribe("{}")
+    assert json.loads(wheel.get())["title"] == "Intake wheel"
+
+
 def test_the_sample_menus_follow_the_mode_and_their_topics_are_published():
     import json
 

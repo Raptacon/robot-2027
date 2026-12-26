@@ -24,6 +24,10 @@ the robot after them. Each passes by itself as soon as robot code sees it, so no
 to tap anything. The battery's voltage and the wheel wait for Next once they pass, as
 there's a number to look at. No step enables the robot, as none runs a motor yet.
 
+The intake's wheel step has a page of its own (:func:`intake_page`), which its
+"Open page" button shows. Turn on ``/DashTest/OfferPage`` to have the robot suggest
+opening the other one, :func:`sample_page`, while it's disabled.
+
 Nothing here moves a robot.
 """
 
@@ -59,6 +63,9 @@ from raptaboard_robot import (  # noqa: E402
 from raptaboard_robot.checklists import READINGS  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 from raptaboard_robot.run import Run  # noqa: E402
+
+OFFER_PAGE = "/DashTest/OfferPage"
+"""Turn this on and the robot suggests opening the sample page, then turns it off again."""
 
 PRETEND_HANDS = "/DashTest/PretendHands"
 """Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
@@ -251,6 +258,8 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
             graph(f"{READINGS}/sample-intake/wheel", title="Position", unit="turns", size=(4, 2)),
             number(f"{READINGS}/sample-intake/wheel", title="Turned", unit="turns", font_size=32.0),
         ],
+        # The same with more room, for the main window.
+        page=intake_page(),
     )
     intake.confirm("belts", "Belts are tight", "Push each belt with a finger: it gives about a centimeter.")
 
@@ -302,6 +311,16 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
     return after_match
 
 
+def intake_page() -> Page:
+    """The page that goes with the intake's wheel step. It has values only while that step is up."""
+    page = Page("sample-intake", "Intake wheel")
+    page.row(
+        graph(f"{READINGS}/sample-intake/wheel", title="Position", unit="turns", size=(6, 4)),
+        number(f"{READINGS}/sample-intake/wheel", title="Turned", unit="turns", size=(3, 2), font_size=48.0),
+    )
+    return page
+
+
 def sample_page() -> Page:
     """A page for raptaboard's Robot pages, on topics from ``dashboard_test_topics.py``."""
     page = Page("sample-page", "Sample page")
@@ -339,7 +358,10 @@ class SampleCheckout:
         self.list = sample_checklist(self.sensors, lambda: self._connected, lambda: self._was_enabled)
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)
-        sample_page().publish()
+        self.page = sample_page()
+        self.page.publish()
+        self._offer_page = ntcore.NetworkTableInstance.get_default().get_boolean_topic(OFFER_PAGE).get_entry(False)
+        self._offer_page.set(False)
 
     def periodic(self, *, enabled: bool, connected: bool) -> None:
         """Keep the run going. Call this every loop.
@@ -352,6 +374,9 @@ class SampleCheckout:
         if self._was_enabled and not enabled:
             self.checkout.offer(self.list)
         self._was_enabled = enabled
+        if self._offer_page.get():
+            self._offer_page.set(False)
+            self.page.offer()
         if self._hands is not None and self._pretend.get():
             self._hands.periodic(self.checkout.run, time.monotonic())
         elif self._hands is not None:

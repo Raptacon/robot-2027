@@ -96,6 +96,7 @@ class Step:
         shown: Everything the dashboard is told about it.
         check: How a ``watch`` step is decided.
         checklist: The list a ``list`` step runs.
+        page: The page that goes with it.
     """
 
     id: str
@@ -104,6 +105,7 @@ class Step:
     shown: dict[str, Any] = field(repr=False)
     check: Check | None = field(default=None, repr=False)
     checklist: "Checklist | None" = field(default=None, repr=False)
+    page: Page | None = field(default=None, repr=False)
 
     @property
     def verdict(self) -> str:
@@ -130,13 +132,21 @@ class Checklist:
         when: When it's for: ``"match"``, ``"day"``, ``"repair"`` or ``"any"``.
         text: Shown before it starts.
         skip_reasons: This list's own reasons to skip a step, offered before :data:`SKIP_REASONS`.
+        page: A page that goes with every step that has none of its own.
 
     Attributes:
         steps: The steps so far.
     """
 
     def __init__(
-        self, id: str, title: str, *, when: str = "any", text: str = "", skip_reasons: Iterable[str] = ()
+        self,
+        id: str,
+        title: str,
+        *,
+        when: str = "any",
+        text: str = "",
+        skip_reasons: Iterable[str] = (),
+        page: Page | None = None,
     ) -> None:
         _check_id("Checklist", id)
         if not title.strip():
@@ -148,6 +158,7 @@ class Checklist:
         self.when = when
         self.text = text
         self.skip_reasons = self._reasons(id, skip_reasons, SKIP_REASONS)
+        self.page = page
         self.steps: list[Step] = []
 
     @staticmethod
@@ -187,6 +198,7 @@ class Checklist:
         check: Check | None = None,
         checklist: "Checklist | None" = None,
         widgets: Iterable[Widget] = (),
+        page: Page | None = None,
     ) -> None:
         where = f"{self.title}, step {id!r}"
         _check_id(f"{self.title}: step", id)
@@ -205,10 +217,12 @@ class Checklist:
             shown["live"] = topics
         if placed := self._placed(where, widgets):
             shown["widgets"] = placed
+        if page is not None:
+            shown["page"] = page.id
         shown |= settings or {}
         if own := self._reasons(where, skip_reasons, ()):
             shown["skip_reasons"] = list(self._reasons(where, own, self.skip_reasons))
-        self.steps.append(Step(id, kind, title, shown, check, checklist))
+        self.steps.append(Step(id, kind, title, shown, check, checklist, page))
 
     def confirm(
         self,
@@ -219,6 +233,7 @@ class Checklist:
         live: Iterable[str] = (),
         widgets: Iterable[Widget] = (),
         skip_reasons: Iterable[str] = (),
+        page: Page | None = None,
     ) -> None:
         """Add a step the operator looks at and passes or fails.
 
@@ -230,11 +245,12 @@ class Checklist:
             widgets: Widgets to show with it, such as ``[graph("/Telemetry/Arm/angle_rad")]``, side by
                 side unless made with ``at``. They're for looking at: they take no taps.
             skip_reasons: This step's own reasons to skip it, offered first.
+            page: A page that goes with it, for controls or more room. The step gets a button that opens it.
 
         Raises:
             ChecklistError: If something here can't work.
         """
-        self._add(id, "confirm", title, text, live, skip_reasons, widgets=widgets)
+        self._add(id, "confirm", title, text, live, skip_reasons, widgets=widgets, page=page)
 
     def watch(
         self,
@@ -250,6 +266,7 @@ class Checklist:
         live: Iterable[str] = (),
         widgets: Iterable[Widget] | None = None,
         skip_reasons: Iterable[str] = (),
+        page: Page | None = None,
     ) -> None:
         """Add a step the robot watches for, such as a beam being blocked.
 
@@ -272,6 +289,7 @@ class Checklist:
             widgets: Widgets to show with it, for looking at. Left out, the check's own: a
                 light for a beam or a switch, a number for how far it moved. ``[]`` shows none.
             skip_reasons: This step's own reasons to skip it, offered first.
+            page: A page that goes with it, for controls or more room. The step gets a button that opens it.
 
         Raises:
             ChecklistError: If something here can't work.
@@ -301,7 +319,7 @@ class Checklist:
             settings["limit_s"] = limit_s
         if widgets is None:
             widgets = [] if reading is None else [_reading_widget(reading, f"{READINGS}/{self.id}/{id}")]
-        self._add(id, "watch", title, text, live, skip_reasons, settings, check=check, widgets=widgets)
+        self._add(id, "watch", title, text, live, skip_reasons, settings, check=check, widgets=widgets, page=page)
 
     def enter(
         self,
@@ -317,6 +335,7 @@ class Checklist:
         live: Iterable[str] = (),
         widgets: Iterable[Widget] = (),
         skip_reasons: Iterable[str] = (),
+        page: Page | None = None,
     ) -> None:
         """Add a step where the operator enters a number, or picks one of ``choices``.
 
@@ -333,6 +352,7 @@ class Checklist:
             widgets: Widgets to show with it, such as ``[graph("/Telemetry/Arm/angle_rad")]``, side by
                 side unless made with ``at``. They're for looking at: they take no taps.
             skip_reasons: This step's own reasons to skip it, offered first.
+            page: A page that goes with it, for controls or more room. The step gets a button that opens it.
 
         Raises:
             ChecklistError: If something here can't work.
@@ -354,7 +374,7 @@ class Checklist:
         settings["value"] = "choice" if picks else "text" if words else "number"
         if picks:
             settings["choices"] = picks
-        self._add(id, "enter", title, text, live, skip_reasons, settings, widgets=widgets)
+        self._add(id, "enter", title, text, live, skip_reasons, settings, widgets=widgets, page=page)
 
     def sublist(
         self, checklist: "Checklist", *, id: str = "", title: str = "", text: str = "", skip_reasons: Iterable[str] = ()
@@ -390,11 +410,19 @@ class Checklist:
             if step.checklist is not None:
                 yield from step.checklist.all_lists()
 
+    def pages(self) -> "Iterator[Page]":
+        """Every page that goes with this list, a list in it, or one of their steps."""
+        for checklist in self.all_lists():
+            for page in (checklist.page, *(step.page for step in checklist.steps)):
+                if page is not None:
+                    yield page
+
     def check(self) -> None:
         """Check what can only be checked once every step is there.
 
         Raises:
-            ChecklistError: If a list has no steps, or two different lists share an id.
+            ChecklistError: If a list has no steps, a page has no widgets, or two different
+                lists or pages share an id.
         """
         found: dict[str, Checklist] = {}
         for checklist in self.all_lists():
@@ -402,10 +430,18 @@ class Checklist:
                 raise ChecklistError(f"Checklist {checklist.title!r} has no steps.")
             if found.setdefault(checklist.id, checklist) is not checklist:
                 raise ChecklistError(f"Two different checklists have the id {checklist.id!r}.")
+        pages: dict[str, Page] = {}
+        for page in self.pages():
+            if not page.placed:
+                raise ChecklistError(f"{self.title}: the page {page.title!r} has no widgets.")
+            if pages.setdefault(page.id, page) is not page:
+                raise ChecklistError(f"{self.title}: two different pages have the id {page.id!r}. Make it once.")
 
     def to_dict(self) -> dict[str, Any]:
         """The list as the dashboard gets it (raptaboard's ``schemas/checkout/list.schema.json``)."""
         shown: dict[str, Any] = {"id": self.id, "title": self.title, "when": self.when}
         if self.text:
             shown["text"] = self.text
+        if self.page is not None:
+            shown["page"] = self.page.id
         return shown | {"skip_reasons": list(self.skip_reasons), "steps": [step.shown for step in self.steps]}

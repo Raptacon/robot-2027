@@ -86,7 +86,7 @@ class Checkout:
     def add(self, checklist: Checklist) -> None:
         """Let people start this list. The lists in it can be started alone too.
 
-        Add its steps first: later ones aren't sent.
+        Add its steps first: later ones aren't sent. Pages that go with its steps are published too.
 
         Args:
             checklist: The list.
@@ -99,6 +99,9 @@ class Checkout:
         for id, each in new.items():
             if self._lists.get(id, each) is not each:
                 raise ChecklistError(f"There is already another checklist with the id {id!r}.")
+        for page in dict.fromkeys(checklist.pages()):
+            if not page.published:
+                page.publish(self._nt)
         self._lists |= new
         for id, each in new.items():
             self._publish(f"Lists/{id}", each.to_dict())
