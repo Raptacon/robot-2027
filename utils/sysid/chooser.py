@@ -19,6 +19,10 @@ Example:
     >>> chooser.add("Another test", commands2.InstantCommand())
     >>> chooser.names
     ['Do nothing', 'Another test']
+
+A test can bring a dashboard page of its own (``add(..., page=...)``), with
+its readings and controls. It's there while the test is picked in Utility
+mode, and gone after.
 """
 
 import logging
@@ -27,6 +31,7 @@ import commands2
 import wpilib
 from commands2.button import Trigger
 
+from raptaboard_robot import Page, chooser, menu_add, menu_remove
 from utils.dashboard import Choice
 from utils.sysid.routines import SysIdTests
 from utils.sysid.tunable import TunableSettings
@@ -62,17 +67,24 @@ class CharacterizationChooser:
         self.running: commands2.Command | None = None
         self._tunables: list[TunableSettings] = []
 
-    def add(self, name: str, command: commands2.Command) -> None:
+    def add(self, name: str, command: commands2.Command, page: Page | None = None) -> None:
         """Add an option.
 
         Args:
             name: What the dashboard shows. Must be unique.
             command: The command to run while the run button is held.
+            page: The test's own dashboard page. raptaboard's Robot pages have
+                it while this option is picked in Utility mode, enabled or
+                not, so the result can still be read once the test ends.
         """
         if name in self._commands:
             raise ValueError(f"Characterization chooser already has {name!r}")
         self._commands[name] = command
         self._choice.add(name)
+        if page is not None:
+            wanted = Trigger(lambda: wpilib.RobotState.is_utility() and self.selected_name == name)
+            wanted.on_true(commands2.InstantCommand(page.publish).ignoring_disable(True))
+            wanted.on_false(commands2.InstantCommand(page.withdraw).ignoring_disable(True))
 
     def add_sysid(self, tests: SysIdTests) -> None:
         """Add a mechanism's SysId tests, named like ``"SysId drive: dynamic forward"``."""
@@ -148,7 +160,18 @@ class CharacterizationChooser:
             previous_option.and_(in_test).on_true(commands2.InstantCommand(lambda: self.step(-1)))
 
     def publish(self) -> None:
-        """Show the chooser on the dashboard as ``Characterization``, and each SysId preset chooser."""
+        """Show the chooser on the dashboard as ``Characterization``, and each SysId preset chooser.
+
+        In Utility mode it's also the **Test to run** menu at the top of raptaboard's window.
+        """
         self._choice.publish()
+
+        def show() -> None:
+            menu_add("Test to run", chooser(f"/Tunables/{DASHBOARD_KEY}"), hint="Hold A to run it, once enabled")
+
+        # Also at the top of raptaboard's window in Utility mode, so it's found without opening its page.
+        utility = Trigger(wpilib.RobotState.is_utility)
+        utility.on_true(commands2.InstantCommand(show).ignoring_disable(True))
+        utility.on_false(commands2.InstantCommand(lambda: menu_remove("Test to run")).ignoring_disable(True))
         for tunable in self._tunables:
             tunable.publish()

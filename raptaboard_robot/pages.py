@@ -2,7 +2,8 @@
 Pages: a dashboard tab, and its Stream Deck keys, made by code.
 
 :meth:`Page.row` places widgets left to right, and the next row goes below.
-:meth:`Page.save` writes a layout file for raptaboard to open.
+With :meth:`Page.publish` it's one of the tabs raptaboard's "Robot pages"
+checkbox shows, and :meth:`Page.save` writes a layout file for raptaboard to open.
 
 Example:
     >>> from raptaboard_robot.pages import Page
@@ -20,11 +21,19 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+import ntcore
+
 from raptaboard_robot.catalog import DECKS, PageError
 from raptaboard_robot.widgets import Widget
 
 CELL = 128.0
 """One grid cell in a layout file, pixels."""
+
+FORMAT = 1
+"""The version of what's published under ``/Checkout/``, for dashboards to check."""
+
+_published: list["Page"] = []
+"""Every published page. A topic goes away with its page, so none is dropped while robot code runs."""
 
 Placed = tuple[Widget, tuple[float, float]]
 """A widget and the (column, row) of its top left corner."""
@@ -84,6 +93,8 @@ class Page:
         self.title = title
         self.placed: list[Placed] = []
         self.decks: dict[str, list[Placed]] = {}
+        self._topic: ntcore.StringPublisher | None = None
+        self._format: ntcore.IntegerPublisher | None = None
 
     def _place(self, widget: Widget, at: tuple[float, float]) -> None:
         for other, other_at in self.placed:
@@ -167,6 +178,63 @@ class Page:
             for model, keys in self.decks.items()
         ]
         return [page, *decks]
+
+    def to_dict(self) -> dict[str, Any]:
+        """The page as the dashboard gets it (raptaboard's ``schemas/checkout/page.schema.json``)."""
+        tab, *decks = self.tabs()
+        return {"id": self.id, "title": self.title, "tab": tab} | ({"decks": decks} if decks else {})
+
+    def publish(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
+        """Make the page one of raptaboard's Robot pages (from version 0.8.0). Nothing opens by itself.
+
+        Call it once, from ``robot.py``'s ``__init__``. After changing the
+        page, call it again: a dashboard that has it open shows the new one.
+        For a page that's only wanted at times, see :meth:`withdraw`.
+
+        Args:
+            instance: The NetworkTables to use the first time. Left out, the robot's.
+
+        Raises:
+            PageError: If the page has no widgets.
+
+        Example:
+            .. code-block:: python
+
+                # in robot.py's __init__
+                flywheel_page().publish()
+        """
+        if not self.placed:
+            raise PageError(f"{self.title}: add a widget before publishing the page.")
+        if self._topic is None:
+            nt = instance or ntcore.NetworkTableInstance.get_default()
+            self._format = nt.get_integer_topic("/Checkout/Format").publish()
+            self._format.set(FORMAT)
+            self._topic = nt.get_string_topic(f"/Checkout/Pages/{self.id}").publish_ex("json", {})
+            _published.append(self)
+        self._topic.set(json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False))
+
+    def withdraw(self) -> None:
+        """Take the page off the dashboard, such as when its test ends.
+
+        It goes at once, also for someone looking at it or with its keys on
+        the Stream Deck. :meth:`publish` brings it back. Does nothing if it
+        isn't published.
+
+        Example:
+            .. code-block:: python
+
+                # in a test's command
+                def initialize(self) -> None:
+                    self.page.publish()
+
+                def end(self, interrupted: bool) -> None:
+                    self.page.withdraw()
+        """
+        if self._topic is None:
+            return
+        self._topic.close()
+        self._topic = None
+        _published.remove(self)
 
     def save(self, path: str | Path) -> None:
         """Write the page as a layout file. An existing file is replaced.

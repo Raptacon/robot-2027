@@ -1,5 +1,6 @@
 """The standard robot tests, plus checks of the scripted values."""
 
+import gc
 import json
 import math
 import struct
@@ -521,3 +522,161 @@ def test_the_robot_asks_the_dashboard_as_elastics_library_does():
         assert not send.get()
     assert levels == ["INFO", "WARNING", "ERROR", "INFO"]
     assert json.loads(messages.get())["title"] == MESSAGES[0][1]
+
+
+@pytest.fixture
+def free_inputs():
+    """Clears up earlier tests' sensors: each holds its DIO until then, and two can't share one."""
+    gc.collect()
+
+
+def test_the_sample_checklist_can_be_finished(free_inputs):
+    from raptaboard_robot.run import Run
+    from sample_checklists import SampleSensors, SimHands, sample_checklist
+
+    now = 0.0
+    sensors = SampleSensors()
+    hands = SimHands(sensors)
+    hands.periodic(None, now)
+    assert sensors.note_seen() and not sensors.lower_blocked(), "only the stuck sensor reads wrong before its step"
+    connected, enabled = False, True
+    run = Run(sample_checklist(sensors, lambda: connected, lambda: enabled), number=1, by="Sam", now=now)
+    entered = {"resting": 12.7, "battery": 12, "remember": "New bumper"}
+    failed = []
+    while run.phase != "finished":
+        assert now < 300.0, f"stuck at {run.place.step.id}: {run.phase} {run.message}"
+        step = run.place.step
+        request = {"run": 1, "path": list(run.place.path), "step": step.id, "try": run.tries}
+        if run.phase == "failed":
+            failed.append(step.id)
+            run.answer(request | {"action": "retry"}, now=now)
+        elif step.kind == "list":
+            run.answer(request | {"action": "start"}, now=now)
+        elif step.kind == "enter":
+            run.answer(request | {"action": "enter", "value": entered[step.id]}, now=now)
+        elif run.phase == "judging" or step.kind == "confirm":
+            run.answer(request | {"action": "pass"}, now=now)
+        elif step.id in ("connect", "disable"):
+            # They wait for the Driver Station, and nobody has to say so.
+            run.update(now + 1.0)
+            assert run.place.step is step
+            connected, enabled = True, step.id != "disable"
+            now += 1.0
+        now += 0.02
+        hands.periodic(run, now)
+        run.update(now)
+    assert run.state()["result"] == "pass"
+    assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
+
+
+def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, tmp_path):
+    import ntcore
+    from raptaboard_robot.run import Run
+    from sample_checklists import PRETEND_HANDS, SampleCheckout
+    from wpilib.simulation import DIOSim
+
+    sample = SampleCheckout(tmp_path)
+    hands = ntcore.NetworkTableInstance.get_default().get_boolean_topic(PRETEND_HANDS).get_entry(False)
+    sensors = sample.sensors
+    lower = DIOSim(sensors.lower_beam)
+    nt = ntcore.NetworkTableInstance.get_default()
+    light = nt.get_boolean_topic("/Checkout/Readings/sample-feeder/lower-beam").subscribe(False)
+
+    def loop():
+        sample.periodic(enabled=False, connected=True)
+
+    # At the lower beam's step, where the script would act.
+    sample.checkout.run = run = Run(sample.list, number=1, now=0.0)
+    while run.place.step.id != "lower-beam":
+        run._go_on(0.0) if run.place.step.kind != "list" else run._start_list({}, 0.0)
+    lower.set_value(False)
+    for _ in range(3):
+        loop()
+        assert sensors.lower_blocked(), "set by hand, and left alone"
+        assert light.get(), "the operator sees it, to answer the question"
+    assert run.place.step.shown["widgets"][0]["properties"]["topic"] == light.get_topic().get_name()
+
+    lower.set_value(True)
+    hands.set(True)
+    loop()
+    assert sensors.note_seen(), "the script's stuck sensor"
+    hands.set(False)
+    loop()
+    assert not sensors.note_seen(), "clear again"
+    lower.set_value(False)
+    loop()
+    assert sensors.lower_blocked()
+
+
+def test_the_sample_pages_topics_are_published():
+    import ntcore
+    from dashboard_test_topics import DashboardTestTopics
+    from sample_checklists import sample_page
+
+    topics = DashboardTestTopics()
+    names = {topic.get_name() for topic in ntcore.NetworkTableInstance.get_default().get_topics()}
+    assert {widget.settings["topic"] for widget, _ in sample_page().placed} <= names
+    del topics
+
+
+def test_a_low_battery_fails_the_powered_on_step(free_inputs):
+    from raptaboard_robot.run import Run
+    from sample_checklists import SampleSensors, sample_checklist
+    from wpilib.simulation import SystemcoreSim
+
+    run = Run(sample_checklist(SampleSensors(), lambda: True, lambda: False), number=1, now=0.0)
+    while run.place.step.id != "powered":
+        run._go_on(0.0)
+    try:
+        SystemcoreSim.set_vin_voltage(11.0)
+        for loop in range(600):
+            run.update(loop * 0.02)
+        assert run.phase == "failed" and run.results[-1]["measured"] == "11 V"
+        SystemcoreSim.set_vin_voltage(12.6)
+        run.answer({"action": "retry", "run": 1, "path": list(run.place.path), "step": "powered", "try": 1}, now=12.0)
+        for loop in range(200):
+            run.update(12.0 + loop * 0.02)
+        assert (run.place.step.id, run.phase) == ("powered", "judging"), "time to look at the voltage"
+        run.answer({"action": "pass", "run": 1, "path": list(run.place.path), "step": "powered", "try": 2}, now=17.0)
+        assert run.place.step.kind == "list", "on to the feeder"
+    finally:
+        SystemcoreSim.set_vin_voltage(12.0)
+
+
+def test_the_sample_menus_follow_the_mode_and_their_topics_are_published():
+    import json
+
+    import ntcore
+    import tunables
+    import wpilib
+    from dashboard_test_topics import DashboardTestTopics
+    from sample_menus import SampleMenus
+
+    network = ntcore.NetworkTableInstance.get_default()
+    # The robot does this as it starts, so its tunables are on NetworkTables.
+    tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
+    topics = DashboardTestTopics()
+    menus = SampleMenus()
+
+    def there() -> set[str]:
+        found = {}
+        for topic in network.get_topics("/Checkout/Bar/"):
+            item = json.loads(network.get_entry(topic.get_name()).get_string("{}"))
+            found[item["title"]] = item["topic"]
+        names = {topic.get_name() for topic in network.get_topics()}
+        for topic in found.values():
+            assert topic in names or f"{topic}/options" in names, topic
+        return set(found)
+
+    try:
+        menus.periodic(enabled=False, utility=False)
+        assert there() == {"Auto", "Quiet", "Battery"}
+        menus.periodic(enabled=False, utility=True)
+        assert there() == {"Test", "Quiet", "Battery"}
+        menus.periodic(enabled=True, utility=True)
+        assert there() == {"Test"}
+        menus.periodic(enabled=True, utility=False)
+        assert there() == set()
+    finally:
+        tunables.TunableRegistry.reset()
+    del topics

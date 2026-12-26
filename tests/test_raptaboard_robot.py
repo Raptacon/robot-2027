@@ -8,6 +8,7 @@ import doctest
 import importlib
 import json
 
+import ntcore
 import pytest
 
 from raptaboard_robot import (
@@ -19,6 +20,7 @@ from raptaboard_robot import (
     command,
     field,
     gauge,
+    heading,
     graph,
     hold_key,
     label,
@@ -67,6 +69,7 @@ class TestWidgets:
             toggle_button("/a"),
             slider("/a", 0, 1),
             gauge("/a", 0, 1),
+            heading("/a"),
             graph("/a"),
             pid("/a"),
             command("/a"),
@@ -82,6 +85,7 @@ class TestWidgets:
             "Toggle Button",
             "Number Slider",
             "Radial Gauge",
+            "Gyro",
             "Graph",
             "PIDController",
             "Command",
@@ -96,6 +100,10 @@ class TestWidgets:
 
     def test_colors_become_layout_file_numbers(self):
         assert label("x", background_color="#FF8800").settings["background_color"] == 0xFFFF8800
+
+    def test_a_heading_counts_as_wpilib_does_unless_told(self):
+        assert heading("/a").settings["counter_clockwise_positive"] is True
+        assert heading("/a", clockwise=True).settings["counter_clockwise_positive"] is False
 
     def test_a_number_in_another_unit(self):
         settings = number("/a", unit="rad", show_in="deg").settings
@@ -255,6 +263,38 @@ class TestFiles:
         (tmp_path / "f.json").write_text(json.dumps(layout))
         with pytest.raises(PageError, match="Group"):
             Page.from_file(tmp_path / "f.json", "x")
+
+    def test_publishing_and_changing_a_page(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        with pytest.raises(PageError, match="add a widget"):
+            Page("empty", "Empty").publish(nt)
+        page.publish(nt)
+        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        shown = topic.subscribe("")
+        assert topic.get_type_string() == "json"
+        assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == 1
+        first = json.loads(shown.get())
+        assert (first["id"], first["title"], first["tab"]) == ("flywheel", "Flywheel", page.tabs()[0])
+        assert [deck["deck"]["model"] for deck in first["decks"]] == list(page.decks)
+        page.row(label("New"))
+        page.publish()
+        assert "New" in [w["title"] for w in json.loads(shown.get())["tab"]["grid_layout"]["containers"]]
+
+    def test_a_page_can_be_taken_back_and_published_again(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        page.withdraw()  # not published yet: nothing to do
+        page.publish(nt)
+        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        assert topic.exists()
+        page.withdraw()
+        page.withdraw()
+        assert not topic.exists()
+        page.publish(nt)
+        assert topic.exists()
 
     def test_two_pages_cant_share_a_title(self):
         with pytest.raises(PageError, match="title 'A'"):

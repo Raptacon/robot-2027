@@ -1,0 +1,359 @@
+"""Sample checkout checklists, for trying a dashboard's checklist screen alone.
+
+The lists are written with ``raptaboard_robot`` as a team's own would be, and
+read real sensor objects (:class:`SampleSensors`). In the simulator, set them
+yourself in its window. The DIO inputs are active low: 0 is blocked or pressed.
+
+- **Lower beam:** DIO 0.
+- **Upper beam:** DIO 1.
+- **Hood switch:** DIO 2.
+- **Intake sensor:** DIO 3.
+- **Wheel:** the encoder on DIO 4 and 5, 2048 counts a turn.
+
+Or turn on ``/DashTest/PretendHands`` from a dashboard, and :class:`SimHands`
+plays the person at the robot: it sets each step's input 1 to 2 s after the step
+starts. Some steps then fail on the first try, so "Try again" can be tried too:
+the upper beam flickers as a loose wire would, the intake sensor is stuck on,
+and the wheel never turns, so its step runs out of time.
+
+The robot also checks its own battery voltage once it's on. In the simulator
+that's 12 V unless you change it.
+
+Two steps need no sensor: connect the Driver Station before the sensors, and disable
+the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
+to tap anything. The battery's voltage and the wheel wait for Next once they pass, as
+there's a number to look at. No step enables the robot, as none runs a motor yet.
+
+Nothing here moves a robot.
+"""
+
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import ntcore
+import wpilib
+from wpilib.simulation import DIOSim, QuadratureEncoderSim
+
+# raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
+sys.path.append(str(Path(__file__).parent.parent.parent))
+
+from raptaboard_robot import (  # noqa: E402
+    Checklist,
+    Page,
+    beam_break,
+    choices,
+    graph,
+    moved,
+    number,
+    pressed,
+    seen,
+    slider,
+    switch,
+    text,
+    toggle_button,
+    toggle_key,
+    within,
+)
+from raptaboard_robot.checklists import READINGS  # noqa: E402
+from raptaboard_robot.checkout import Checkout  # noqa: E402
+from raptaboard_robot.run import Run  # noqa: E402
+
+PRETEND_HANDS = "/DashTest/PretendHands"
+"""Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
+
+COUNTS_PER_TURN = 2048
+"""The wheel encoder's pulses in one turn."""
+
+
+class SampleSensors:
+    """The sensors the lists check. A team's own are usually in its subsystems.
+
+    A beam break or limit switch pulls its input low (false) when it's
+    blocked or pressed, so each is read with ``not``.
+    """
+
+    def __init__(self) -> None:
+        self.lower_beam = wpilib.DigitalInput(0)
+        self.upper_beam = wpilib.DigitalInput(1)
+        self.hood_switch = wpilib.DigitalInput(2)
+        self.note_sensor = wpilib.DigitalInput(3)
+        self.wheel = wpilib.QuadratureEncoder(4, 5)
+        self.wheel.set_distance_per_pulse(1.0 / COUNTS_PER_TURN)
+
+    def lower_blocked(self) -> bool:
+        """Whether something is in the feeder's lower beam."""
+        return not self.lower_beam.get()
+
+    def upper_blocked(self) -> bool:
+        """Whether something is in the feeder's upper beam."""
+        return not self.upper_beam.get()
+
+    def hood_pressed(self) -> bool:
+        """Whether the hood is on its lower limit switch."""
+        return not self.hood_switch.get()
+
+    def note_seen(self) -> bool:
+        """Whether something is in front of the intake's sensor."""
+        return not self.note_sensor.get()
+
+    def wheel_turns(self) -> float:
+        """How far the intake's wheel has turned (turns)."""
+        return self.wheel.get_distance()
+
+    def battery_volts(self) -> float:
+        """The battery's voltage as the robot measures it (V)."""
+        return wpilib.RobotController.get_battery_voltage()
+
+
+# What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
+
+
+def blocked(seconds: float, tries: int) -> bool:
+    """A hand in the beam for 4 s of every 8, from 2 s on."""
+    return 2.0 <= seconds % 8.0 < 6.0
+
+
+def loose_wire(seconds: float, tries: int) -> bool:
+    """Like :func:`blocked`, but it flickers ten times a second on odd tries."""
+    return blocked(seconds, tries) and (tries % 2 == 0 or int(seconds * 20.0) % 2 == 0)
+
+
+def tapped(seconds: float, tries: int) -> bool:
+    """A switch pressed for 1 s of every 8, from 2 s on."""
+    return 2.0 <= seconds % 8.0 < 3.0
+
+
+def stuck(seconds: float, tries: int) -> bool:
+    """Reads blocked from the start on odd tries."""
+    return tries % 2 == 1 or blocked(seconds, tries)
+
+
+def turned(seconds: float, tries: int) -> float:
+    """A wheel's turns: still on odd tries, else half a turn a second from 1 s on, a bit past one turn."""
+    return 0.0 if tries % 2 == 1 else min(max(0.0, seconds - 1.0) / 2.0, 1.25)
+
+
+class SimHands:
+    """The person at the robot, in the simulator: sets the inputs that each step waits for.
+
+    It only watches which step the run is at. The lists know nothing about it.
+
+    Args:
+        sensors: The sensors to act on.
+    """
+
+    def __init__(self, sensors: SampleSensors) -> None:
+        def set_low(sensor: wpilib.DigitalInput) -> Callable[[bool], None]:
+            sim = DIOSim(sensor)
+            return lambda on: sim.set_value(not on)
+
+        wheel = QuadratureEncoderSim(sensors.wheel)
+        self._acts = {
+            "lower-beam": (blocked, set_low(sensors.lower_beam)),
+            "upper-beam": (loose_wire, set_low(sensors.upper_beam)),
+            "hood": (tapped, set_low(sensors.hood_switch)),
+            "note-sensor": (stuck, set_low(sensors.note_sensor)),
+            "wheel": (turned, wheel.set_distance),
+        }
+        self._was: dict[str, float | bool] = {}
+        self._at: tuple[int, str, int] | None = None
+        self._began = 0.0
+
+    def periodic(self, run: Run | None, now: float) -> None:
+        """Set the inputs. Call this every loop, before the run looks at them.
+
+        Args:
+            run: The run that's going, if any.
+            now: The time (s).
+        """
+        at = None
+        if run is not None and run.phase in ("waiting", "judging"):
+            at = (run.number, run.place.step.id, run.tries)
+        if at != self._at:
+            self._at, self._began = at, now
+        for step, (act, write) in self._acts.items():
+            if at is not None and at[1] == step:
+                value = act(now - self._began, at[2])
+            else:
+                # Between tries it's ready for the next one: a stuck sensor reads wrong before its step too.
+                done = 0 if run is None else sum(result["step"] == step for result in run.results)
+                value = act(0.0, done + 1)
+            if self._was.get(step) != value:
+                self._was[step] = value
+                write(value)
+
+    def let_go(self) -> None:
+        """Stop acting: every input goes back to clear once, and is then left alone."""
+        if self._was:
+            for _, write in self._acts.values():
+                write(0)
+        self._was.clear()
+        self._at = None
+
+
+def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enabled: Callable[[], bool]) -> Checklist:
+    """The list to start: a check after a match, with two subsystems' lists in it.
+
+    Args:
+        sensors: The sensors to check.
+        connected: Reads whether the Driver Station is connected.
+        enabled: Reads whether the robot is enabled.
+    """
+    feeder = Checklist(
+        "sample-feeder",
+        "Feeder",
+        when="repair",
+        text="Its two beam breaks and the hood's limit switch. Best with two people: one at the robot, one here.",
+        skip_reasons=["Feeder is off the robot"],
+    )
+    feeder.watch(
+        "lower-beam",
+        "Block the lower beam",
+        beam_break(sensors.lower_blocked),
+        "One person holds a hand in the beam, the other watches here.",
+        ask="Is your hand in the beam, and does the light say broken?",
+    )
+    feeder.watch(
+        "upper-beam",
+        "Block the upper beam",
+        beam_break(sensors.upper_blocked),
+        "The pretend hands' first try has a loose wire: it fails, then works.",
+        ask="Is your hand in the beam, and does the light say broken?",
+    )
+    feeder.watch(
+        "hood",
+        "Press the hood's lower limit switch",
+        pressed(sensors.hood_pressed, sticky=True),
+        "One person can do this one: the question comes afterwards.",
+        ask="Did the light say pressed only while you pressed it?",
+    )
+
+    intake = Checklist(
+        "sample-intake", "Intake", when="repair", text="Its sensor, wheel and belts. Everything is moved by hand."
+    )
+    intake.watch(
+        "note-sensor",
+        "Block the intake's sensor",
+        beam_break(sensors.note_seen, sticky=True),
+        "The pretend hands' first try is stuck on blocked before anyone touches it.",
+        ask="Did the light say broken only while you blocked it?",
+    )
+    intake.watch(
+        "wheel",
+        "Turn the intake's wheel by hand",
+        moved(sensors.wheel_turns, at_least=1.0, unit="turns"),
+        "A full turn or more, then Next. The pretend hands don't move it on the first try, so it runs out of time.",
+        limit_s=30.0,
+        # Two at once. The topic is what the check reads: how far since the step began.
+        widgets=[
+            graph(f"{READINGS}/sample-intake/wheel", title="Position", unit="turns", size=(4, 2)),
+            number(f"{READINGS}/sample-intake/wheel", title="Turned", unit="turns", font_size=32.0),
+        ],
+    )
+    intake.confirm("belts", "Belts are tight", "Push each belt with a finger: it gives about a centimeter.")
+
+    after_match = Checklist(
+        "sample-after-match",
+        "After match (sample)",
+        when="match",
+        text="Pretend sensors: nothing on the robot moves. Put it on blocks anyway, for the habit.",
+    )
+    after_match.confirm("loose", "Nothing loose or bent", "Walk round the robot. Look at the bumpers, belts and wires.")
+    after_match.enter(
+        "resting",
+        "Battery's resting voltage",
+        "Unplug the battery and read it from the battery beak.",
+        unit="V",
+        low=0,
+        high=15,
+    )
+    after_match.watch(
+        "connect",
+        "Power on and connect",
+        seen(connected, "Waiting for the Driver Station", measured=lambda: "connected"),
+        "Passes by itself once the Driver Station is connected, so at once if it already is.",
+    )
+    after_match.watch(
+        "powered",
+        "Battery voltage with the robot on",
+        within(sensors.battery_volts, 12.5, tolerance=0.7, for_s=1.0, unit="V"),
+        "The robot reads its own voltage. Low here but fine on the beak: check the battery's cables and the breaker.",
+        limit_s=10.0,
+    )
+    after_match.sublist(feeder)
+    after_match.sublist(intake)
+    after_match.watch(
+        "disable",
+        "Disable the robot",
+        seen(lambda: not enabled(), "Disable the robot", measured=lambda: "disabled"),
+        "Passes by itself, so at once if it already is.",
+    )
+    after_match.enter("remember", "Anything for the next match?", words=True, skip_reasons=["Nothing to add"])
+    # Last, as robot code keeps the run: powering off to change the battery ends it.
+    after_match.enter(
+        "battery",
+        "Enter battery number",
+        "The one that goes in next. Change it after this step, once the list is done.",
+        low=1,
+        high=99,
+    )
+    return after_match
+
+
+def sample_page() -> Page:
+    """A page for raptaboard's Robot pages, on topics from ``dashboard_test_topics.py``."""
+    page = Page("sample-page", "Sample page")
+    page.row(graph("/DashTest/Sine", title="Sine", size=(5, 3)), number("/DashTest/Sine", title="Now"))
+    page.row(
+        toggle_button("/DashTest/Toggle", title="Toggle", size=(2, 1)),
+        switch("/DashTest/Toggle", title="The same, as a switch", size=(2, 1)),
+        slider("/DashTest/Setpoint", 0, 100, title="Setpoint", size=(3, 1)),
+        text("/DashTest/SetpointEcho", title="What the robot got", size=(2, 1)),
+    )
+    page.deck(
+        toggle_key("/DashTest/Toggle", "Toggle"),
+        choices("/DashTest/Setpoint", {"Off": 0, "Half": 50, "Full": 100}),
+        number("/DashTest/Sine", title="Sine", optional=True),
+        graph("/DashTest/Sine", title="Sine", size=(3, 2), optional=True),
+    )
+    return page
+
+
+class SampleCheckout:
+    """Puts the sample list on the dashboard, and suggests it each time the robot is disabled after being enabled.
+
+    Args:
+        folder: Where to keep the last run's number and the names used.
+        pretend_hands: Whether the script sets the simulated inputs at first.
+    """
+
+    def __init__(self, folder: Path, *, pretend_hands: bool = False) -> None:
+        self._connected = False
+        self._was_enabled = False
+        self.sensors = SampleSensors()
+        self._hands = SimHands(self.sensors) if wpilib.RobotBase.is_simulation() else None
+        self._pretend = ntcore.NetworkTableInstance.get_default().get_boolean_topic(PRETEND_HANDS).get_entry(False)
+        self._pretend.set(pretend_hands)
+        self.list = sample_checklist(self.sensors, lambda: self._connected, lambda: self._was_enabled)
+        self.checkout = Checkout(folder)
+        self.checkout.add(self.list)
+        sample_page().publish()
+
+    def periodic(self, *, enabled: bool, connected: bool) -> None:
+        """Keep the run going. Call this every loop.
+
+        Args:
+            enabled: Whether the robot is enabled.
+            connected: Whether the Driver Station is connected.
+        """
+        self._connected = connected
+        if self._was_enabled and not enabled:
+            self.checkout.offer(self.list)
+        self._was_enabled = enabled
+        if self._hands is not None and self._pretend.get():
+            self._hands.periodic(self.checkout.run, time.monotonic())
+        elif self._hands is not None:
+            self._hands.let_go()
+        self.checkout.periodic(enabled=enabled)

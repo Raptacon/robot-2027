@@ -9,9 +9,11 @@ How to calibrate (doc/swerve/tuning-and-calibration.md section 3):
    wheels on each side to get them square.
 3. On the dashboard, press ``Characterization/Calibrate offsets``. It works
    while disabled and never moves a motor.
-4. Copy ``/Telemetry/Characterization/Offsets/python`` into ``offsets_rot`` in the
-   robot's config file (it is already in the file's format), and add a line
-   to doc/swerve/calibration-log.md in the same commit.
+4. Paste the new lines over ``offsets_rot`` in the robot's config file (they
+   are already in the file's format): press **Copy** on raptaboard's Swerve
+   zeroing page, or take them from the robot's log or
+   ``/Telemetry/Characterization/Offsets/python``. Add a line to
+   doc/swerve/calibration-log.md in the same commit.
 5. Deploy and run the module check (test mode) to confirm.
 
 The math: the module reads ``angle = raw + offset``. With the wheel
@@ -108,7 +110,7 @@ class CalibrateOffsets(commands2.Command):
         for corner, offset in zip(self.drivetrain.config.corners, self.offsets_rot):
             self._table.log(f"{corner.name}_rot", offset)
         self._table.log("python", text)
-        self._table.log("status", "Calibrated: copy /Telemetry/Characterization/Offsets/python into the robot config")
+        self._table.log("status", "Calibrated: copy the new lines over offsets_rot in the robot's config file")
         log.info("New encoder offsets (paste into the robot config):\n%s", text)
 
     def is_finished(self) -> bool:

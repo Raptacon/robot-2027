@@ -2,14 +2,16 @@
 The dashboard page for zeroing the swerve modules.
 
 It has one row per corner (is its encoder connected, the raw reading, and
-which way the code thinks the wheel points, and the new offset), then the
-Calibrate button. How to calibrate is in
+which way the code thinks the wheel points), then the Calibrate button. Beside
+the rows are the new offsets, as the lines to paste into the robot's config
+file, with a Copy button. How to calibrate is in
 ``commands/drive/calibrate_offsets.py``.
 
-The new offsets are in degrees, as in the robot's config file: 12.5 goes in
-as ``12.5 / 360.0``. The robot's log has all four lines ready to paste.
+The angles are in degrees, and so are the offsets in the config file, written
+as ``12.5 / 360.0``. The robot's log has the lines to paste too.
 
-To use it, write the page to a file and open that file in raptaboard::
+``robot.py`` publishes it, so it's one of raptaboard's Robot pages (from
+version 0.8.0). To see it without a robot, write it to a file and open that file::
 
     python -m commands.drive.zeroing_page swerve-zeroing.json
 
@@ -57,8 +59,12 @@ def zeroing_page(corners: Sequence[str]) -> Page:
             light(f"{module}/absEncoder/connected", title="Encoder"),
             number(f"{module}/absEncoder/raw_rot", unit="rot", show_in="deg", title="Raw"),
             number(f"{module}/absEncoder/angle_rad", unit="rad", show_in="deg", title="With today's offset"),
-            number(f"{OFFSETS}/{corner}_rot", 4, unit="rot", show_in="deg", title="New offset", size=(3, 1)),
         )
+    # Beside the corners' rows, as tall as all of them.
+    lines = (3, len(corners))
+    page.row(
+        text(f"{OFFSETS}/python", title="New offsets, for the config file", copy_button=True, at=(7, 1), size=lines)
+    )
     page.row(
         toggle_button(CALIBRATE, title="Calibrate", size=(2, 1)), text(f"{OFFSETS}/status", title="Result", size=(8, 1))
     )

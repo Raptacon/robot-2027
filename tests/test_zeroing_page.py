@@ -35,9 +35,12 @@ def test_every_topic_is_on_the_robot(control, robot):
         press.set(True)
         control.step_timing(seconds=0.5, autonomous=False, enabled=False)
         assert network.get_entry(f"{OFFSETS}/status").get_string("").startswith("Calibrated")
+        lines = network.get_entry(f"{OFFSETS}/python").get_string("")
+        assert len(lines.splitlines()) == 6, "one line per corner, to copy"
         page = zeroing_page([corner.name for corner in robot.drivetrain.config.corners])
         wanted = {w.settings["topic"] for w, _ in page.placed if "topic" in w.settings}
         assert wanted - names() == set()
+        assert "/Checkout/Pages/swerve-zeroing" in names(), "one of raptaboard's Robot pages"
         press.close()
     everything.close()
 
@@ -47,6 +50,11 @@ def test_every_deck_has_the_calibrate_key():
     for model, keys in page.decks.items():
         assert len(keys) == 5, model
         assert keys[0][0].title == "Calibrate"
+
+
+def test_the_lines_to_paste_can_be_copied():
+    copied = [w for w, _ in zeroing_page(["frontLeft"]).placed if w.settings.get("copy_button")]
+    assert [w.settings["topic"] for w in copied] == [f"{OFFSETS}/python"]
 
 
 @pytest.mark.parametrize("count", [1, 4])

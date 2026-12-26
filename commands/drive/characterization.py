@@ -34,7 +34,8 @@ Where the results go:
       app for kA. If it and the SysId app disagree a lot, look at the data
       before trusting either.
     - Wheel radius: ``/Telemetry/Characterization/WheelRadius/radius_m``; copy it into
-      ``wheel_radius_m``.
+      ``wheel_radius_m``. raptaboard has a page for it while the test is
+      picked (``commands/drive/wheel_radius_page.py``).
     - Steer step test: ``/Characterization/SteerStep/<corner>/``; use it to
       tune ``steer_kp`` and ``steer_kd`` in ``SparkSettings``. SysId only
       measures the steer feedforward. The SysId app's feedback panel can
@@ -62,6 +63,7 @@ import statistics
 import commands2
 import telemetry
 
+from commands.drive.wheel_radius_page import wheel_radius_page
 from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.io.gyro_io_onboard import YawUnwrapper
 from subsystem.drivetrain.swerve_math import ChassisSpeeds
@@ -199,6 +201,9 @@ class WheelRadiusCharacterization(commands2.Command):
     SETTLE_S = 1.0
     """Seconds at full spin speed before measuring starts."""
 
+    MIN_TURNED_RAD = math.pi / 2
+    """The robot must turn this far, a quarter turn, before the numbers mean anything."""
+
     def __init__(self, drivetrain: Drivetrain, spin_rad_per_s: float = 0.25, turns: float = 1.0) -> None:
         super().__init__()
         self.drivetrain = drivetrain
@@ -210,12 +215,34 @@ class WheelRadiusCharacterization(commands2.Command):
         self._start_heading: float | None = None
         self._start_distances: list[float] = []
         self._table = telemetry.get_table("Characterization/WheelRadius")
+        self._table.log("config_m", drivetrain.config.wheel_radius_m)
+        self._table.log("status", "Ready")
         self.add_requirements(drivetrain)
 
     def initialize(self) -> None:
         self._omega = 0.0
         self._at_speed_s = 0.0
         self._start_heading = None
+        self._table.log("turned_deg", 0.0)
+        self._table.log("status", "Getting up to speed")
+
+    def _turned_rad(self) -> float:
+        """How far the robot has turned since measuring started, radians."""
+        assert self._start_heading is not None
+        return abs(self.drivetrain.heading_rad - self._start_heading)
+
+    def _radii_m(self) -> dict[str, float]:
+        """Each wheel's radius so far, meters, by corner name. A wheel that hasn't turned is left out."""
+        config = self.drivetrain.config
+        radii = {}
+        for module, start, corner in zip(self.drivetrain.modules, self._start_distances, config.corners):
+            # The encoder counts meters using the config's wheel radius, so
+            # this undoes that to get how far the wheel turned, in radians.
+            wheel_turned_rad = abs(module.distance_m - start) / config.wheel_radius_m
+            rolled_m = self._turned_rad() * math.hypot(corner.x_m, corner.y_m)
+            if wheel_turned_rad > 0.0:
+                radii[corner.name] = rolled_m / wheel_turned_rad
+        return radii
 
     def execute(self) -> None:
         dt = self.drivetrain.loop_period_s
@@ -227,39 +254,49 @@ class WheelRadiusCharacterization(commands2.Command):
         if self._start_heading is None and self._at_speed_s >= self.SETTLE_S:
             self._start_heading = self.drivetrain.heading_rad
             self._start_distances = [m.distance_m for m in self.drivetrain.modules]
+            self._table.log("status", "Measuring")
+        if self._start_heading is not None:
+            # The last loop goes a little past the full turn.
+            self._table.log("turned_deg", math.degrees(min(self._turned_rad(), self.turns * math.tau)))
+            if self._turned_rad() >= self.MIN_TURNED_RAD:
+                for name, radius_m in self._radii_m().items():
+                    self._table.log(f"wheels_m/{name}", radius_m)
 
     def is_finished(self) -> bool:
         if self._start_heading is None:
             return False
-        return abs(self.drivetrain.heading_rad - self._start_heading) >= self.turns * math.tau
+        return self._turned_rad() >= self.turns * math.tau
 
     def end(self, interrupted: bool) -> None:
         self.drivetrain.stop()
         if self._start_heading is None:
-            log.warning("Wheel radius: stopped before measuring started")
+            self._no_answer("stopped before measuring started")
             return
-        turned_rad = abs(self.drivetrain.heading_rad - self._start_heading)
-        if turned_rad < math.pi / 2:
-            log.warning("Wheel radius: only turned %.0f degrees, not enough to measure", math.degrees(turned_rad))
+        turned_rad = self._turned_rad()
+        if turned_rad < self.MIN_TURNED_RAD:
+            self._no_answer(f"only turned {math.degrees(turned_rad):.0f} degrees, not enough to measure")
             return
-        config = self.drivetrain.config
-        radii = []
-        for module, start, corner in zip(self.drivetrain.modules, self._start_distances, config.corners):
-            # The encoder counts meters using the config's wheel radius, so
-            # this undoes that to get how far the wheel turned, in radians.
-            wheel_turned_rad = abs(module.distance_m - start) / config.wheel_radius_m
-            rolled_m = turned_rad * math.hypot(corner.x_m, corner.y_m)
-            radii.append(rolled_m / wheel_turned_rad)
-        self.radius_m = statistics.fmean(radii)
+        radii = self._radii_m()
+        still = [c.name for c in self.drivetrain.config.corners if c.name not in radii]
+        if still:
+            self._no_answer(f"{', '.join(still)} didn't turn. Check its drive motor and encoder")
+            return
+        self.radius_m = statistics.fmean(radii.values())
         self._table.log("radius_m", self.radius_m)
         self._table.log("radius_in", self.radius_m / 0.0254)
+        turns = turned_rad / math.tau
+        self._table.log("status", f"Done, over {turns:.1f} turns. Put {self.radius_m:.5f} in wheel_radius_m")
         log.info(
             "Wheel radius: %.5f m (%.4f in) over %.1f turns; config has %.5f m",
             self.radius_m,
             self.radius_m / 0.0254,
-            turned_rad / math.tau,
-            config.wheel_radius_m,
+            turns,
+            self.drivetrain.config.wheel_radius_m,
         )
+
+    def _no_answer(self, why: str) -> None:
+        log.warning("Wheel radius: %s", why)
+        self._table.log("status", f"No result: {why}")
 
 
 # -- Steer step test ------------------------------------------------------------
@@ -416,6 +453,8 @@ def register_swerve(chooser: CharacterizationChooser, drivetrain: Drivetrain) ->
     tests["driveSlowRamp"] = slow
     chooser.add("Drive feedforward (slow)", slow.quasistatic(True))
     chooser.add_settings(slow.tunable)
-    chooser.add("Wheel radius", WheelRadiusCharacterization(drivetrain))
+    corners = [corner.name for corner in drivetrain.config.corners]
+    radius_page = wheel_radius_page(corners, drivetrain.config.wheel_radius_m)
+    chooser.add("Wheel radius", WheelRadiusCharacterization(drivetrain), page=radius_page)
     chooser.add("Steer step test", SteerStepTest(drivetrain))
     return tests

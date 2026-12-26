@@ -10,11 +10,14 @@ import tunables
 import wpilib
 
 from commands.drive.bindings import bind_driver_controls, bind_test_controls
+from commands.drive.characterization_page import characterization_page
+from commands.drive.zeroing_page import zeroing_page
 from config.loader import load_robot_config
 from subsystem.drivetrain.drivetrain import Drivetrain
 from subsystem.drivetrain.drivetrain_hardware import build_drivetrain
 from subsystem.drivetrain.io.module_io_spark import CAN_BUS
 from subsystem.health import RobotHealth
+from utils.code_version import publish_code_version
 from utils.datalog_bridge import setup_logging
 from utils.input import InputFactory
 from utils.loop_timing import LoopTimer
@@ -65,6 +68,11 @@ class MyRobot(commands2.TimedCommandRobot):
         self.teleop = bind_driver_controls(self.inputs, self.drivetrain)
         # Test mode: hold A to run the test picked on the Characterization chooser.
         self.characterization = bind_test_controls(self.inputs, self.drivetrain)
+        # raptaboard's Robot pages. Neither moves anything: one picks a test and one shows the encoders.
+        characterization_page().publish()
+        zeroing_page([corner.name for corner in self.robot_config.corners]).publish()
+        # On raptaboard's top row while disabled: which commit the robot has.
+        publish_code_version()
 
     def drivetrainInit(self) -> Drivetrain:
         """Build the drivetrain from the robot config's SPARK MAXes, CANcoders and gyro.

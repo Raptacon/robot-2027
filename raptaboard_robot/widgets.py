@@ -244,6 +244,21 @@ def gauge(topic: str, low: float, high: float, **options: Any) -> Widget:
     return widget("Radial Gauge", topic, **{"data_type": "double", "min_value": low, "max_value": high, **options})
 
 
+def heading(topic: str, clockwise: bool = False, **options: Any) -> Widget:
+    """A dial with a robot on it that turns to face an angle, with 0 straight up.
+
+    The angle shown is from 0 to 360 degrees, so a full turn reads 0 again. Add
+    a :func:`number` if it matters how many turns were made.
+
+    Args:
+        topic: The topic, a number of degrees.
+        clockwise: Whether a bigger angle is further clockwise. WPILib's
+            angles count counterclockwise, but some gyros count clockwise.
+        options: ``title``, ``size`` and ``at``.
+    """
+    return widget("Gyro", topic, **{"data_type": "double", "counter_clockwise_positive": not clockwise, **options})
+
+
 @dataclass(frozen=True)
 class Line:
     """One line on a graph. Make it with :func:`line`."""
