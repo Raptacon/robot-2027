@@ -23,7 +23,7 @@ Example:
     >>> from raptaboard_robot import checkbox, chooser, info, menu_add, menu_remove
     >>> menu_add("Auto", chooser("/Tunables/Auto mode"), hint="What autonomous runs")
     >>> menu_add("Log extra", checkbox("/Tunables/Log extra"))
-    >>> menu_add("Code", info("/Telemetry/Code/version"), row=2)
+    >>> menu_add("Code", info("/Telemetry/Code/version"), row=1)
     >>> menu_remove("Code")
 """
 
@@ -129,7 +129,8 @@ def menu_add(
         title: Its short name, such as ``"Auto"``.
         item: What it shows: :func:`chooser`, :func:`checkbox` or :func:`info`.
         hint: More about it, shown when the mouse is on it.
-        row: 3, the robot's own row, or 1 or 2 for the end of one of raptaboard's.
+        row: 3, the robot's own row, or one of raptaboard's: 1, before the
+            connection, or 2, after the lock and the bell.
         warn: Draw it in orange, as something to look at.
         instance: The NetworkTables to use. Left out, the robot's.
 

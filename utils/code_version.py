@@ -97,7 +97,7 @@ def code_version() -> CodeVersion | None:
 def publish_code_version() -> None:
     """Log the version as ``/Telemetry/Code/version``, and show it at the top of raptaboard while disabled.
 
-    It's beside the layout file's name, orange if the code had changes that
+    It's on raptaboard's top row, beside the connection, orange if the code had changes that
     weren't committed. Call it once, from ``robot.py``.
     """
     version = code_version()
@@ -106,7 +106,7 @@ def publish_code_version() -> None:
     hint = "The commit this code came from" + (". It had changes that weren't committed" if changed else "")
 
     def show() -> None:
-        menu_add("Code", info("/Telemetry/Code/version"), row=2, warn=changed, hint=hint)
+        menu_add("Code", info("/Telemetry/Code/version"), row=1, warn=changed, hint=hint)
 
     disabled = Trigger(wpilib.RobotState.is_disabled)
     disabled.on_true(InstantCommand(show).ignoring_disable(True))

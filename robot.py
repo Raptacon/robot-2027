@@ -71,7 +71,7 @@ class MyRobot(commands2.TimedCommandRobot):
         # raptaboard's Robot pages. Neither moves anything: one picks a test and one shows the encoders.
         characterization_page().publish()
         zeroing_page([corner.name for corner in self.robot_config.corners]).publish()
-        # Beside the layout file's name while disabled: which commit the robot has.
+        # On raptaboard's top row while disabled: which commit the robot has.
         publish_code_version()
 
     def drivetrainInit(self) -> Drivetrain:
