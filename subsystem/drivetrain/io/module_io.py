@@ -122,6 +122,18 @@ class ModuleIO(ABC):
         """Send a fixed voltage to the steer motor (used by SysId tests)."""
 
     @abstractmethod
+    def set_steer_coast(self, coast: bool) -> None:
+        """Let the steer motor turn freely while it's stopped, or make it resist again.
+
+        Used while the wheels are pointed forward by hand. It returns at once,
+        without waiting for the motor controller.
+
+        Args:
+            coast: ``True`` to turn freely (coast mode), ``False`` for the
+                usual brake mode.
+        """
+
+    @abstractmethod
     def reset_steer_angle(self, angle_rad: float) -> None:
         """Tell the steer motor's encoder which way the wheel points right now.
 

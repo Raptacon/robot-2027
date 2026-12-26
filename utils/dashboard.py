@@ -4,7 +4,7 @@ Dashboard choosers and buttons, in one place.
 RobotPy 2027 removed ``SendableChooser`` and ``SmartDashboard``. Their
 replacement is :class:`tunables.Selectable` (a chooser) and tunable values
 (a button). This file wraps them so the rest of the robot code only knows
-:class:`Choice` and :func:`button`; if a later 2027 release changes the
+:class:`Choice`, :func:`button` and :func:`toggle`; if a later 2027 release changes the
 tunables, only this file changes.
 
 A dashboard shows a :class:`Choice` as a dropdown under ``/Tunables/<key>/``
@@ -94,4 +94,29 @@ def button(key: str, command: commands2.Command) -> tunables.Tunable:
             switch.set(False)
 
     switch = tunables.add_boolean(key, False, on_tune=pressed)
+    return switch
+
+
+def toggle(key: str, command: commands2.Command) -> tunables.Tunable:
+    """Show a dashboard switch that is on while ``command`` runs.
+
+    Turning it on starts the command and turning it off cancels it. A command
+    that ends by itself, or is canceled by something else, turns it off.
+
+    Args:
+        key: Its name on the dashboard, such as ``"Characterization/Loosen wheels"``.
+        command: What to run while it's on. Don't use it anywhere else.
+
+    Returns:
+        The boolean tunable behind the switch.
+    """
+    running = command.finally_do(lambda _interrupted: switch.set(False))
+
+    def flipped(value: bool) -> None:
+        if value:
+            running.schedule()
+        else:
+            running.cancel()
+
+    switch = tunables.add_boolean(key, False, on_tune=flipped)
     return switch

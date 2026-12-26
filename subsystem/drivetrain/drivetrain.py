@@ -196,6 +196,16 @@ class Drivetrain(commands2.Subsystem):
         for module in self.modules:
             module.run_steer_volts(volts)
 
+    def set_steer_coast(self, coast: bool) -> None:
+        """Let every wheel's steering be turned by hand, or hold it again.
+
+        Args:
+            coast: ``True`` for coast mode (turns freely while stopped),
+                ``False`` for the usual brake mode.
+        """
+        for module in self.modules:
+            module.io.set_steer_coast(coast)
+
     def reset_heading(self, heading_rad: float) -> None:
         """Tell odometry which way the robot faces now, keeping its position.
 

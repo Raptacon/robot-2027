@@ -48,12 +48,13 @@ from commands2.button import Trigger
 
 from commands.drive.calibrate_offsets import CalibrateOffsets
 from commands.drive.characterization import register_swerve
+from commands.drive.loosen_wheels import LoosenWheels
 from commands.drive.module_check import ModuleCheck
 from commands.drive.teleop_drive import TeleopDrive, TeleopSettings
 from commands.drive.x_lock import XLock
 from subsystem.drivetrain.drivetrain import Drivetrain
 from utils.input import InputFactory
-from utils.dashboard import button
+from utils.dashboard import button, toggle
 from utils.sysid.chooser import CharacterizationChooser
 
 SNAP_ACTIONS = {
@@ -113,7 +114,9 @@ def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain) -> Charact
     SysId and calibration test (see ``commands/drive/characterization.py``).
     Holding A runs the picked test and letting go stops it, so a person can
     always stop a test at once. The ``Characterization/Calibrate offsets``
-    dashboard button works while disabled.
+    dashboard button works while disabled, and so does the
+    ``Characterization/Loosen wheels`` switch, which lets the wheels be turned
+    by hand for it.
 
     Args:
         factory: The robot's InputFactory (controller config).
@@ -133,4 +136,5 @@ def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain) -> Charact
         previous_option=Trigger(factory.get_button("characterization.previous_test").get),
     )
     button("Characterization/Calibrate offsets", CalibrateOffsets(drivetrain))
+    toggle("Characterization/Loosen wheels", LoosenWheels(drivetrain))
     return chooser
