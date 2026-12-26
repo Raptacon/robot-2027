@@ -16,8 +16,8 @@ version 0.8.0). To see it without a robot, write it to a file and open that file
     python -m commands.drive.zeroing_page swerve-zeroing.json
 
 The page only shows numbers and starts the calibration, which never moves a
-motor. The steer motors are in brake mode, so the wheels are stiff to turn
-by hand.
+motor. The **Loosen wheels** switch lets the steering turn freely by hand; it
+turns itself off when the robot is enabled (``commands/drive/loosen_wheels.py``).
 
 Example:
     >>> from commands.drive.zeroing_page import zeroing_page
@@ -29,7 +29,7 @@ Example:
 import sys
 from collections.abc import Sequence
 
-from raptaboard_robot import Page, label, light, number, set_key, text, toggle_button
+from raptaboard_robot import Page, label, light, number, set_key, switch, text, toggle_button, toggle_key
 
 MODULES = "/Telemetry/Drive/Module"
 """Where each module logs its readings (``subsystem/drivetrain/module.py``)."""
@@ -39,6 +39,9 @@ OFFSETS = "/Telemetry/Characterization/Offsets"
 
 CALIBRATE = "/Tunables/Characterization/Calibrate offsets"
 """The calibration's button (``commands/drive/bindings.py``)."""
+
+LOOSEN = "/Tunables/Characterization/Loosen wheels"
+"""The switch that lets the steering turn freely (``commands/drive/bindings.py``)."""
 
 
 def zeroing_page(corners: Sequence[str]) -> Page:
@@ -51,7 +54,10 @@ def zeroing_page(corners: Sequence[str]) -> Page:
         The page, to save or add to.
     """
     page = Page("swerve-zeroing", "Swerve zeroing")
-    page.row(label("Disabled, on blocks: point every wheel forward, bevel gears on the same side", size=(10, 1)))
+    page.row(
+        label("Disabled, on blocks: point every wheel forward, bevel gears on the same side", size=(8, 1)),
+        switch(LOOSEN, title="Loosen wheels", size=(2, 1)),
+    )
     for corner in corners:
         module = f"{MODULES}/{corner}"
         page.row(
@@ -71,6 +77,7 @@ def zeroing_page(corners: Sequence[str]) -> Page:
 
     page.deck(
         set_key(CALIBRATE, True, "Calibrate"),
+        toggle_key(LOOSEN, "Loosen"),
         *[
             number(f"{MODULES}/{corner}/absEncoder/angle_rad", 1, "rad", "deg", title=corner, optional=True)
             for corner in corners

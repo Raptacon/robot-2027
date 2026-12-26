@@ -140,6 +140,13 @@ class ModuleIOSpark(ModuleIO):
     def set_steer_voltage(self, volts: float) -> None:
         self.steer.set_voltage(volts)
 
+    def set_steer_coast(self, coast: bool) -> None:
+        cfg = rev.SparkMaxConfig()
+        cfg.set_idle_mode(rev.SparkBaseConfig.IdleMode.COAST if coast else rev.SparkBaseConfig.IdleMode.BRAKE)
+        # Only this setting changes. Not waiting for the answer keeps the loop
+        # on time, as this also runs just as the robot is enabled.
+        self.steer.configure_async(cfg, rev.ResetMode.NO_RESET_SAFE_PARAMETERS, rev.PersistMode.NO_PERSIST_PARAMETERS)
+
     def reset_steer_angle(self, angle_rad: float) -> None:
         self._steer_encoder.set_position(angle_rad / self._rad_per_rot)
 

@@ -45,11 +45,11 @@ def test_every_topic_is_on_the_robot(control, robot):
     everything.close()
 
 
-def test_every_deck_has_the_calibrate_key():
+def test_every_deck_has_both_controls():
     page = zeroing_page(["frontLeft", "frontRight", "backLeft", "backRight"])
     for model, keys in page.decks.items():
-        assert len(keys) == 5, model
-        assert keys[0][0].title == "Calibrate"
+        assert len(keys) == 6, model
+        assert [key.title for key, _ in keys[:2]] == ["Calibrate", "Loosen"]
 
 
 def test_the_lines_to_paste_can_be_copied():
