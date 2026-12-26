@@ -54,7 +54,7 @@ The offset tells the code what CANcoder reading means "wheel pointing straight f
 
 A good habit is a **test-mode calibration command**: it reads the four raw values and prints them in Python syntax, ready to paste into the config. It removes copy errors and makes recalibration a two-minute job.
 
-Ours is `commands/drive/calibrate_offsets.py`, with a dashboard page to go with it. Write the page to a file with `python -m commands.drive.zeroing_page swerve-zeroing.json`, open that file in raptaboard, line up the wheels, and press **Calibrate offsets**. (Draft: tried in the simulator, not yet on the new modules. The code keeps the steer motors in brake mode, so they are stiff to turn by hand unless they're unpowered.)
+Ours is `commands/drive/calibrate_offsets.py`, with a dashboard page to go with it. Write the page to a file with `python -m commands.drive.zeroing_page swerve-zeroing.json`, open that file in raptaboard, turn on `Characterization/Loosen wheels` so the steering turns freely by hand, line up the wheels, and press **Calibrate offsets**. (Draft: tried in the simulator, not yet on the new modules. Enabling the robot turns **Loosen wheels** off, back to brake mode.)
 
 ![The swerve zeroing page: each corner's encoder, raw angle, angle with today's offset and new offset](images/zeroing-page.png)
 

@@ -37,6 +37,7 @@ class FakeModuleIO(ModuleIO):
         self.drive_volts = None
         self.steer_target = None
         self.steer_volts = None
+        self.steer_coast = False
         self.resets: list[float] = []
 
     def update_inputs(self, inputs: ModuleInputs) -> None:
@@ -56,6 +57,9 @@ class FakeModuleIO(ModuleIO):
 
     def set_steer_voltage(self, volts: float) -> None:
         self.steer_volts, self.steer_target = volts, None
+
+    def set_steer_coast(self, coast: bool) -> None:
+        self.steer_coast = coast
 
     def reset_steer_angle(self, angle_rad: float) -> None:
         self.steer_angle_rad = angle_rad
