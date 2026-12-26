@@ -95,6 +95,7 @@ class Page:
         self.placed: list[Placed] = []
         self.decks: dict[str, list[Placed]] = {}
         self._offer: int | None = None
+        self._last_offer = 0
         self._topic: ntcore.StringPublisher | None = None
         self._format: ntcore.IntegerPublisher | None = None
 
@@ -240,8 +241,8 @@ class Page:
                 # in robot.py, when Utility mode starts
                 self.wheel_page.offer()
         """
-        # Different every time, also after robot code restarts, so the dashboard can tell.
-        self._offer = max(time.time_ns() // 1_000_000, (self._offer or 0) + 1)
+        # Different every time, also after robot code restarts or the page was withdrawn, so the dashboard can tell.
+        self._offer = self._last_offer = max(time.time_ns() // 1_000_000, self._last_offer + 1)
         self.publish(instance)
 
     def withdraw(self) -> None:

@@ -296,7 +296,9 @@ class TestFiles:
         page.publish(nt)
         assert topic.exists()
 
-    def test_a_page_can_be_offered(self):
+    def test_a_page_can_be_offered(self, monkeypatch):
+        # A clock that stands still: each offer still has a number of its own.
+        monkeypatch.setattr("raptaboard_robot.pages.time.time_ns", lambda: 1_798_000_000_000_000_000)
         nt = ntcore.NetworkTableInstance.create()
         nt.start_local()
         page = self.page()
