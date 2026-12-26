@@ -4,9 +4,10 @@ Calibrate the absolute encoder offsets: point the wheels forward, press a button
 How to calibrate (doc/swerve/tuning-and-calibration.md section 3):
 
 1. Robot on blocks and **disabled**.
-2. Turn each wheel by hand until it points straight forward, with the
-   bevel gears all facing the same side. Lay a straightedge along both
-   wheels on each side to get them square.
+2. On the dashboard, turn on ``Characterization/Loosen wheels``, so the
+   steering turns freely. Turn each wheel by hand until it points straight
+   forward, with the bevel gears all facing the same side. Lay a
+   straightedge along both wheels on each side to get them square.
 3. On the dashboard, press ``Characterization/Calibrate offsets``. It works
    while disabled and never moves a motor.
 4. Copy ``/Telemetry/Characterization/Offsets/python`` into ``offsets_rot`` in the
