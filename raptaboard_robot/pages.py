@@ -17,7 +17,6 @@ Example:
 
 import json
 import re
-import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -94,8 +93,7 @@ class Page:
         self.title = title
         self.placed: list[Placed] = []
         self.decks: dict[str, list[Placed]] = {}
-        self._offer: int | None = None
-        self._last_offer = 0
+        self._show: ntcore.StringPublisher | None = None
         self._topic: ntcore.StringPublisher | None = None
         self._format: ntcore.IntegerPublisher | None = None
 
@@ -185,8 +183,7 @@ class Page:
     def to_dict(self) -> dict[str, Any]:
         """The page as the dashboard gets it (raptaboard's ``schemas/checkout/page.schema.json``)."""
         tab, *decks = self.tabs()
-        shown = {"id": self.id, "title": self.title, "tab": tab} | ({"decks": decks} if decks else {})
-        return shown | ({} if self._offer is None else {"offer": self._offer})
+        return {"id": self.id, "title": self.title, "tab": tab} | ({"decks": decks} if decks else {})
 
     @property
     def published(self) -> bool:
@@ -194,7 +191,7 @@ class Page:
         return self._topic is not None
 
     def publish(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
-        """Make the page one of raptaboard's Robot pages (from version 0.8.0). Nothing opens by itself.
+        """Make the page one of raptaboard's Robot pages (from version 0.8.0). :meth:`show` opens it too.
 
         Call it once, from ``robot.py``'s ``__init__``. After changing the
         page, call it again: a dashboard that has it open shows the new one.
@@ -222,12 +219,16 @@ class Page:
             _published.append(self)
         self._topic.set(json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False))
 
-    def offer(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
-        """Suggest opening the page, such as when its test is picked. Publishes it if it isn't yet.
+    def show(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
+        """Open the page in raptaboard, such as when its test is picked. Publishes it if it isn't yet.
 
-        The dashboard shows a notice while the robot is disabled, with "Open it" and
-        "Not now". Nothing opens by itself. Call it once each time, not every loop: each
-        call asks again. :meth:`withdraw` takes the notice away with the page.
+        It opens at once, unless someone is in the middle of something there or has turned
+        off "Robot code can switch tabs". Call it once each time, not every loop: people
+        can look at another tab afterwards. :meth:`withdraw` takes them back to the tab
+        they were on.
+
+        It uses the topic Elastic's library picks tabs with, so
+        ``elasticlib.select_tab("Flywheel")`` opens a page by its title too.
 
         Args:
             instance: The NetworkTables to use the first time. Left out, the robot's.
@@ -239,11 +240,17 @@ class Page:
             .. code-block:: python
 
                 # in robot.py, when Utility mode starts
-                self.wheel_page.offer()
+                self.wheel_page.show()
         """
-        # Different every time, also after robot code restarts or the page was withdrawn, so the dashboard can tell.
-        self._offer = self._last_offer = max(time.time_ns() // 1_000_000, self._last_offer + 1)
-        self.publish(instance)
+        if self._topic is None:
+            self.publish(instance)
+        if self._show is None:
+            nt = instance or ntcore.NetworkTableInstance.get_default()
+            # Asking for the same page twice counts twice.
+            every = ntcore.PubSubOptions(send_all=True, keep_duplicates=True)
+            self._show = nt.get_string_topic("/Elastic/SelectedTab").publish(every)
+        # By its topic, as a tab in someone's layout can have the page's title.
+        self._show.set(f"/Checkout/Pages/{self.id}")
 
     def withdraw(self) -> None:
         """Take the page off the dashboard, such as when its test ends.
@@ -266,7 +273,6 @@ class Page:
             return
         self._topic.close()
         self._topic = None
-        self._offer = None
         _published.remove(self)
 
     def save(self, path: str | Path) -> None:

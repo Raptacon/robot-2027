@@ -48,6 +48,7 @@ def test_the_page_comes_and_goes_with_the_test(control, robot, network):
         DriverStationSim.set_robot_mode(hal.RobotMode.UTILITY)
         step(0.2)
         assert PAGE in names(network), "before enabling, to read what to do"
+        assert network.get_entry("/Elastic/SelectedTab").get_string("") == PAGE, "raptaboard opens it"
         picked.set("Steer step test")
         step(0.2)
         assert PAGE not in names(network), "another test is picked"

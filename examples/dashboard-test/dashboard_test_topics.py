@@ -84,8 +84,8 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
 - ``ShowCameras`` and ``SendNotification`` (boolean): set either to true to
   have the robot ask the dashboard for a tab, or send it a message, through
   Elastic's topics (:mod:`elastic_requests`); the robot sets it back.
-- ``OfferPage`` (boolean): the same, for the notice that suggests opening
-  a page (:mod:`sample_checklists`), while the robot is disabled.
+- ``ShowPage`` (boolean): the same, to have the robot open its sample page
+  (:mod:`sample_checklists`).
 - ``CameraView`` (string): the camera view robot code wants a dashboard to
   show, a new one every 8 s: ``Front``, ``Front small``, ``Back``, ``Off``.
   What each means is up to the dashboard's own list of views.

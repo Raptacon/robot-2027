@@ -8,7 +8,7 @@ test itself is ``WheelRadiusCharacterization`` in
 
 It's one of raptaboard's Robot pages (from version 0.8.0), but only while
 "Wheel radius" is picked on the Characterization chooser in Utility mode:
-the chooser publishes it and takes it back. To see it without a robot, write
+the chooser opens it and takes it back. To see it without a robot, write
 it to a file and open that file::
 
     python -m commands.drive.wheel_radius_page wheel-radius.json

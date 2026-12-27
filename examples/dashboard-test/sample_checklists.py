@@ -25,8 +25,8 @@ to tap anything. The battery's voltage and the wheel wait for Next once they pas
 there's a number to look at. No step enables the robot, as none runs a motor yet.
 
 The intake's wheel step has a page of its own (:func:`intake_page`), which its
-"Open page" button shows. Turn on ``/DashTest/OfferPage`` to have the robot suggest
-opening the other one, :func:`sample_page`, while it's disabled.
+"Open page" button shows. Turn on ``/DashTest/ShowPage`` to have the robot open the
+other one, :func:`sample_page`.
 
 Nothing here moves a robot.
 """
@@ -64,8 +64,8 @@ from raptaboard_robot.checklists import READINGS  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
 from raptaboard_robot.run import Run  # noqa: E402
 
-OFFER_PAGE = "/DashTest/OfferPage"
-"""Turn this on and the robot suggests opening the sample page, then turns it off again."""
+SHOW_PAGE = "/DashTest/ShowPage"
+"""Turn this on and the robot opens the sample page, then turns it off again."""
 
 PRETEND_HANDS = "/DashTest/PretendHands"
 """Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
@@ -360,8 +360,8 @@ class SampleCheckout:
         self.checkout.add(self.list)
         self.page = sample_page()
         self.page.publish()
-        self._offer_page = ntcore.NetworkTableInstance.get_default().get_boolean_topic(OFFER_PAGE).get_entry(False)
-        self._offer_page.set(False)
+        self._show_page = ntcore.NetworkTableInstance.get_default().get_boolean_topic(SHOW_PAGE).get_entry(False)
+        self._show_page.set(False)
 
     def periodic(self, *, enabled: bool, connected: bool) -> None:
         """Keep the run going. Call this every loop.
@@ -374,9 +374,9 @@ class SampleCheckout:
         if self._was_enabled and not enabled:
             self.checkout.offer(self.list)
         self._was_enabled = enabled
-        if self._offer_page.get():
-            self._offer_page.set(False)
-            self.page.offer()
+        if self._show_page.get():
+            self._show_page.set(False)
+            self.page.show()
         if self._hands is not None and self._pretend.get():
             self._hands.periodic(self.checkout.run, time.monotonic())
         elif self._hands is not None:

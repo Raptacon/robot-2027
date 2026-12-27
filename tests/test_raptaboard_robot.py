@@ -296,28 +296,22 @@ class TestFiles:
         page.publish(nt)
         assert topic.exists()
 
-    def test_a_page_can_be_offered(self, monkeypatch):
-        # A clock that stands still: each offer still has a number of its own.
-        monkeypatch.setattr("raptaboard_robot.pages.time.time_ns", lambda: 1_798_000_000_000_000_000)
+    def test_showing_a_page(self):
         nt = ntcore.NetworkTableInstance.create()
         nt.start_local()
         page = self.page()
-        shown = nt.get_string_topic("/Checkout/Pages/flywheel").subscribe("")
-        page.publish(nt)
-        assert "offer" not in json.loads(shown.get())
-        page.offer()
-        first = json.loads(shown.get())["offer"]
-        # Changing the page asks nobody again. Offering it again does, even at once.
-        page.publish()
-        assert json.loads(shown.get())["offer"] == first
-        page.offer()
-        assert json.loads(shown.get())["offer"] > first
+        asked = nt.get_string_topic("/Elastic/SelectedTab").subscribe(
+            "", ntcore.PubSubOptions(send_all=True, keep_duplicates=True, poll_storage=10)
+        )
+        page.show(nt)  # publishes it too
+        assert page.published
+        page.show()
+        assert [value.value for value in asked.read_queue()] == ["/Checkout/Pages/flywheel"] * 2, "each time counts"
         page.withdraw()
-        page.publish(nt)
-        assert "offer" not in json.loads(shown.get())
-        page.withdraw()
-        page.offer(nt)  # publishes it too
-        assert json.loads(shown.get())["offer"] > first
+        assert not page.published
+        page.show(nt)
+        assert page.published
+        assert asked.get() == "/Checkout/Pages/flywheel"
         page.withdraw()
 
     def test_two_pages_cant_share_a_title(self):

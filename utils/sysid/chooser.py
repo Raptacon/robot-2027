@@ -73,9 +73,10 @@ class CharacterizationChooser:
         Args:
             name: What the dashboard shows. Must be unique.
             command: The command to run while the run button is held.
-            page: The test's own dashboard page. raptaboard's Robot pages have
-                it while this option is picked in Utility mode, enabled or
-                not, so the result can still be read once the test ends.
+            page: The test's own dashboard page. raptaboard opens it when this
+                option is picked in Utility mode, and has it while it stays
+                picked, enabled or not, so the result can still be read once
+                the test ends.
         """
         if name in self._commands:
             raise ValueError(f"Characterization chooser already has {name!r}")
@@ -83,7 +84,7 @@ class CharacterizationChooser:
         self._choice.add(name)
         if page is not None:
             wanted = Trigger(lambda: wpilib.RobotState.is_utility() and self.selected_name == name)
-            wanted.on_true(commands2.InstantCommand(page.publish).ignoring_disable(True))
+            wanted.on_true(commands2.InstantCommand(page.show).ignoring_disable(True))
             wanted.on_false(commands2.InstantCommand(page.withdraw).ignoring_disable(True))
 
     def add_sysid(self, tests: SysIdTests) -> None:
