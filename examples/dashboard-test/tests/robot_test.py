@@ -582,7 +582,10 @@ def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, 
     tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
     request.addfinalizer(tunables.TunableRegistry.reset)
     sample = SampleCheckout(tmp_path)
-    hands = network.get_boolean_topic("/Tunables/DashTest/PretendHands").get_entry(False)
+    chooser = "/Tunables/DashTest/PretendHands"
+    assert network.get_entry(f"{chooser}/options").get_string_array([]) == ["Off", "On"]
+    assert network.get_entry(f"{chooser}/default").get_string("") == "Off"
+    hands = network.get_string_topic(f"{chooser}/selected/tune").publish()
     sensors = sample.sensors
     lower = DIOSim(sensors.lower_beam)
     nt = ntcore.NetworkTableInstance.get_default()
@@ -604,10 +607,10 @@ def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, 
     assert run.place.step.shown["widgets"][0]["properties"]["topic"] == light.get_topic().get_name()
 
     lower.set_value(True)
-    hands.set(True)
+    hands.set("On")
     loop()
     assert sensors.note_seen(), "the script's stuck sensor"
-    hands.set(False)
+    hands.set("Off")
     loop()
     assert not sensors.note_seen(), "clear again"
     lower.set_value(False)
