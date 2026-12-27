@@ -1,8 +1,10 @@
 """Sample checkout checklists, for trying a dashboard's checklist screen alone.
 
 The lists are written with ``raptaboard_robot`` as a team's own would be, and
-read real sensor objects (:class:`SampleSensors`). In the simulator, set them
-yourself in its window. The DIO inputs are active low: 0 is blocked or pressed.
+read real sensor objects (:class:`SampleSensors`). In the simulator a script sets
+them, so a run goes quickly. To set them yourself in its window, pick Off in the
+chooser ``/Tunables/DashTest/PretendHands``, there or in a dashboard (where it's a
+dropdown, like ``Auto mode``). The DIO inputs are active low: 0 is blocked or pressed.
 
 - **Lower beam:** DIO 0.
 - **Upper beam:** DIO 1.
@@ -10,9 +12,7 @@ yourself in its window. The DIO inputs are active low: 0 is blocked or pressed.
 - **Intake sensor:** DIO 3.
 - **Wheel:** the encoder on DIO 4 and 5, 2048 counts a turn.
 
-Or pick On in the chooser ``/Tunables/DashTest/PretendHands``, in the sim's own window or a
-dashboard (where it's a dropdown, like ``Auto mode``), and :class:`SimHands`
-plays the person at the robot: it sets each step's input 1 to 2 s after the step
+The script, :class:`SimHands`, plays the person at the robot: it sets each step's input 1 to 2 s after the step
 starts. Some steps then fail on the first try, so "Try again" can be tried too:
 the upper beam flickers as a loose wire would, the intake sensor is stuck on,
 and the wheel never turns, so its step runs out of time.
@@ -70,7 +70,7 @@ SHOW_PAGE = "/DashTest/ShowPage"
 """Turn this on and the robot opens the sample page, then turns it off again."""
 
 PRETEND_HANDS = "DashTest/PretendHands"
-"""A chooser under ``/Tunables/``. On, a script sets the simulated inputs. Off, they're yours.
+"""A chooser under ``/Tunables/``. On, as it starts, a script sets the simulated inputs. Off, they're yours.
 
 It isn't a plain true or false, as the sim's window can't open one of those, only a chooser.
 """
@@ -353,7 +353,7 @@ class SampleCheckout:
         pretend_hands: Whether the script sets the simulated inputs at first.
     """
 
-    def __init__(self, folder: Path, *, pretend_hands: bool = False) -> None:
+    def __init__(self, folder: Path, *, pretend_hands: bool = True) -> None:
         self._connected = False
         self._was_enabled = False
         self.sensors = SampleSensors()

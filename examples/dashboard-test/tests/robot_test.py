@@ -569,7 +569,7 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
     assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
 
 
-def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, tmp_path, request):
+def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, tmp_path, request):
     import ntcore
     import tunables
     import wpilib
@@ -584,8 +584,9 @@ def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, 
     sample = SampleCheckout(tmp_path)
     chooser = "/Tunables/DashTest/PretendHands"
     assert network.get_entry(f"{chooser}/options").get_string_array([]) == ["Off", "On"]
-    assert network.get_entry(f"{chooser}/default").get_string("") == "Off"
+    assert network.get_entry(f"{chooser}/default").get_string("") == "On"
     hands = network.get_string_topic(f"{chooser}/selected/tune").publish()
+    hands.set("Off")
     sensors = sample.sensors
     lower = DIOSim(sensors.lower_beam)
     nt = ntcore.NetworkTableInstance.get_default()
