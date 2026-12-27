@@ -10,7 +10,7 @@ yourself in its window. The DIO inputs are active low: 0 is blocked or pressed.
 - **Intake sensor:** DIO 3.
 - **Wheel:** the encoder on DIO 4 and 5, 2048 counts a turn.
 
-Or turn on ``/DashTest/PretendHands`` from a dashboard, and :class:`SimHands`
+Or turn on ``/Tunables/DashTest/PretendHands`` from a dashboard, and :class:`SimHands`
 plays the person at the robot: it sets each step's input 1 to 2 s after the step
 starts. Some steps then fail on the first try, so "Try again" can be tried too:
 the upper beam flickers as a loose wire would, the intake sensor is stuck on,
@@ -21,8 +21,8 @@ that's 12 V unless you change it.
 
 Two steps need no sensor: connect the Driver Station before the sensors, and disable
 the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
-to tap anything. The battery's voltage and the wheel wait for Next once they pass, as
-there's a number to look at. No step enables the robot, as none runs a motor yet.
+to tap anything. The others wait for Next once they pass, so you see that they did. No
+step enables the robot, as none runs a motor yet.
 
 The intake's wheel step has a page of its own (:func:`intake_page`), which its
 "Open page" button shows. Turn on ``/DashTest/ShowPage`` to have the robot open the
@@ -37,6 +37,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import ntcore
+import tunables
 import wpilib
 from wpilib.simulation import DIOSim, QuadratureEncoderSim
 
@@ -67,8 +68,8 @@ from raptaboard_robot.run import Run  # noqa: E402
 SHOW_PAGE = "/DashTest/ShowPage"
 """Turn this on and the robot opens the sample page, then turns it off again."""
 
-PRETEND_HANDS = "/DashTest/PretendHands"
-"""Turn this on and a script sets the simulated inputs. Off, they're yours to set."""
+PRETEND_HANDS = "DashTest/PretendHands"
+"""A tunable, so it's under ``/Tunables/``. Turn it on and a script sets the simulated inputs. Off, they're yours."""
 
 COUNTS_PER_TURN = 2048
 """The wheel encoder's pulses in one turn."""
@@ -353,8 +354,7 @@ class SampleCheckout:
         self._was_enabled = False
         self.sensors = SampleSensors()
         self._hands = SimHands(self.sensors) if wpilib.RobotBase.is_simulation() else None
-        self._pretend = ntcore.NetworkTableInstance.get_default().get_boolean_topic(PRETEND_HANDS).get_entry(False)
-        self._pretend.set(pretend_hands)
+        self._pretend = tunables.add_boolean(PRETEND_HANDS, pretend_hands)
         self.list = sample_checklist(self.sensors, lambda: self._connected, lambda: self._was_enabled)
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)

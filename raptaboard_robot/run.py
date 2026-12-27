@@ -125,6 +125,13 @@ class Run:
     def _last(self, path: tuple[str, ...], step: str) -> dict[str, Any] | None:
         return next((r for r in reversed(self.results) if r["path"] == list(path) and r["step"] == step), None)
 
+    @property
+    def waits_for_next(self) -> bool:
+        """Whether the step has passed and only waits for the operator to go on: there's no question left."""
+        if self.phase != "judging" or self._found is None or not self.place.step.acknowledge:
+            return False
+        return self.place.step.verdict == "robot" or self._answered
+
     def state(self) -> dict[str, Any]:
         """The run as the dashboard gets it (raptaboard's ``schemas/checkout/state.schema.json``)."""
         shown: dict[str, Any] = {
@@ -134,6 +141,8 @@ class Run:
             "try": self.tries,
             "phase": self.phase,
         }
+        if self.waits_for_next:
+            shown["passed"] = True
         if self.message:
             shown["message"] = self.message
         if self._overall:
@@ -191,6 +200,7 @@ class Run:
         self._watching: Watching | None = None
         self._found: Found | None = None
         self._answered = False
+        self._just_answered = False
         self._note = ""
         step = self.place.step
         if step.check is not None:
@@ -238,6 +248,7 @@ class Run:
             self._watching = None
             self._decide(Found(False, reason=f"The check has a mistake: {error}"), self._looked)
             return
+        self._just_answered = False
         if not isinstance(said, Ask):
             self.phase, self.message = "waiting", said
         elif self.place.step.verdict == "robot":
@@ -248,7 +259,8 @@ class Run:
     def _decide(self, found: Found, now: float) -> None:
         """The robot's check is finished: ask the operator too, or that's the result."""
         verdict = self.place.step.verdict
-        if found.passed and self.place.step.acknowledge:
+        done = verdict == "robot" or self._answered
+        if found.passed and done and self.place.step.acknowledge and not self._just_answered:
             # The robot is content. The operator looks, or finishes turning, and goes on.
             self._watching, self._found = None, found
             self.phase, self.message = "judging", found.measured
@@ -276,8 +288,8 @@ class Run:
         if passed:
             more.pop("reason", None)
         elif operator is False:
-            acknowledging = self.place.step.acknowledge
-            more["reason"] = "The operator said it doesn't work" if acknowledging else "The operator said no"
+            no = "The operator said it doesn't work" if self.waits_for_next else "The operator said no"
+            more["reason"] = no
         self._log(self.place.path, self.place.step, "pass" if passed else "fail", now, **more)
         if passed:
             self._go_on(now)
@@ -287,7 +299,7 @@ class Run:
     def _measured(self, found: Found) -> str:
         """What the check found, and what it read when the operator went on, if that's different by then."""
         step = self.place.step
-        if not (step.acknowledge and self.phase == "judging" and step.reading is not None):
+        if not self.waits_for_next or step.reading is None:
             return found.measured
         try:
             at_end = step.reading.amount()
@@ -406,7 +418,8 @@ class Run:
         if self.phase == "judging":
             if self._watching is not None:
                 # Asked in the middle of the check: it carries on from here.
-                self._answered, self.phase, self.message = True, "waiting", ""
+                self._answered, self._just_answered = True, True
+                self.phase, self.message = "waiting", ""
             else:
                 self._finish_step(True, now, self._found, operator=True)
         elif self.phase == "waiting" and self.place.step.kind == "confirm":
@@ -505,7 +518,7 @@ class Run:
             self._note = note.strip()
 
     def _retry(self, request: dict[str, Any], now: float) -> None:
-        if self.phase == "judging" and not self.place.step.acknowledge:
+        if self.phase == "judging" and not self.waits_for_next:
             raise Refused("Answer the question first")
         self._start_step(now)
 

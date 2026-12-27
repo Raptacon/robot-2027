@@ -114,7 +114,7 @@ class Step:
 
     @property
     def acknowledge(self) -> bool:
-        """Whether the robot's pass waits for the operator to go on."""
+        """Whether a pass waits for the operator to go on."""
         return self.shown.get("acknowledge", False)
 
     @property
@@ -279,10 +279,10 @@ class Checklist:
                 robot's check passes and they say yes.
             verdict: Left out, ``"both"`` with a question and ``"robot"`` without.
                 ``"operator"`` asks once the check is finished, whatever it found.
-            acknowledge: Whether a step that passed waits for the operator to tap Next, so they can
-                look at what was measured or finish what they're doing. False goes on by itself.
-                Left out, a check that measures a number waits (:func:`moved`, :func:`within`) and
-                the others go on. A step with ``ask`` waits for that answer instead.
+            acknowledge: Whether a step that passed waits for the operator to tap Next, so they see that
+                it passed and can finish what they're doing. False goes on by itself. Left out, every
+                check waits but :func:`seen`. When saying yes to ``ask`` is the last thing the step
+                needed, that tap is enough and there's no Next.
             limit_s: Fail after this long, seconds, not counting the wait for an answer.
                 Left out, it waits.
             live: Topics to show beside it.
@@ -303,11 +303,9 @@ class Checklist:
         if (verdict == "robot") == bool(ask.strip()):
             raise ChecklistError(f"{where}: verdict {verdict!r} {'has no' if ask.strip() else 'needs an'} ask.")
         reading = check.reading if isinstance(check, CheckWithReading) else None
-        if acknowledge and verdict != "robot":
-            raise ChecklistError(f"{where}: the answer to ask already ends the step. Leave out ask or acknowledge.")
         if acknowledge is None:
-            # A number is worth a look. A light or a yes has already said it all.
-            acknowledge = verdict == "robot" and reading is not None and not reading.on
+            # Going on at once would take away the light or the number before they've seen it.
+            acknowledge = reading is not None
         settings: dict[str, Any] = {}
         if verdict != "robot":
             settings |= {"verdict": verdict, "ask": ask}

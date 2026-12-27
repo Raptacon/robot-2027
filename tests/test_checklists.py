@@ -101,6 +101,7 @@ class TestDescribing:
             "live": ["/a"],
             "verdict": "both",
             "ask": "Broken?",
+            "acknowledge": True,
             "limit_s": 60,
         }
         assert feeder.to_dict()["steps"][1]["skip_reasons"] == ["Hood is locked", "Feeder is off", *SKIP_REASONS]
@@ -238,19 +239,30 @@ class TestChecks:
         assert step(turned) is True
         assert step(within(lambda: 0.0, 1, tolerance=1)) is True
         assert step(turned, acknowledge=False) is None
-        assert step(turned, ask="Did it?") is None, "the answer ends it"
+        assert step(turned, ask="Did it?") is True
+        assert step(beam_break(lambda: False)) is True
+        assert step(pressed(lambda: False), ask="Did it?") is True
+        assert step(pressed(lambda: False), acknowledge=False) is None
         assert step(seen(lambda: True)) is None
-        assert step(beam_break(lambda: False)) is None
         assert step(seen(lambda: True), acknowledge=True) is True
-        with pytest.raises(ChecklistError, match="Leave out ask or acknowledge"):
-            step(turned, ask="Did it?", acknowledge=True)
 
-    def test_a_check_without_a_number_can_wait_too(self):
+    def test_a_yes_that_ends_the_step_needs_no_next(self):
+        turns = Sensor(0.0)
+        bench = Bench(one("watch", moved(turns, at_least=1, unit="turns"), ask="Did it turn?"))
+        turns.value = 1.0
+        bench.wait(0.1)
+        assert bench.at == ("it", "judging") and "passed" not in bench.run.state(), "a question"
+        with pytest.raises(Refused, match="Answer the question first"):
+            bench.tap("retry")
+        bench.tap("pass")
+        assert (bench.run.phase, bench.last["measured"]) == ("finished", "moved 1.0 turns")
+
+    def test_a_beam_waits_to_be_seen(self):
         beam = Sensor(False)
-        bench = Bench(one("watch", beam_break(beam), acknowledge=True))
+        bench = Bench(one("watch", beam_break(beam)))
         for beam.value in (True, False):
             bench.wait(1)
-        assert bench.at == ("it", "judging")
+        assert bench.at == ("it", "judging") and bench.run.state()["passed"]
         said = bench.run.message
         bench.tap("pass")
         assert bench.last["measured"] == said == "broken for 1.0 s, then clear"
@@ -318,6 +330,7 @@ class TestChecks:
         bench.wait(0.4)
         assert bench.at == ("it", "waiting"), "it has to stay off for a moment"
         bench.wait(0.2)
+        bench.tap("pass")
         assert bench.last["result"] == "pass"
         assert bench.last["measured"].startswith(f"{on} for 1.0 s, then ")
 
@@ -344,9 +357,36 @@ class TestChecks:
         bench.tap("pass")
         bench.wait(0.5)
         assert (bench.at, bench.run.message) == (("it", "waiting"), "Now take your hand out")
+        assert "passed" not in bench.run.state()
         beam.value = False
         bench.wait(0.6)
+        # The question is answered. It waits for Next, so the step doesn't vanish as the hand comes out.
+        assert bench.at == ("it", "judging") and bench.run.state()["passed"]
+        assert bench.run.message.startswith("broken for ")
+        bench.wait(30)
+        assert bench.run.results == []
+        bench.tap("pass")
         assert (bench.last["result"], bench.last["robot"], bench.last["operator"]) == ("pass", "pass", "pass")
+
+    def test_after_a_yes_it_can_still_be_failed_or_started_over(self):
+        beam = Sensor(False)
+        bench = Bench(one("watch", beam_break(beam), ask="Broken?"))
+
+        def block():
+            beam.value = True
+            bench.wait(0.1)
+            bench.tap("pass")
+            beam.value = False
+            bench.wait(0.6)
+            assert bench.run.waits_for_next
+
+        block()
+        bench.tap("retry")
+        assert (bench.at, bench.run.message, bench.run.results) == (("it", "waiting"), "Block the beam", [])
+        block()
+        bench.tap("fail")
+        assert (bench.last["robot"], bench.last["operator"]) == ("pass", "fail")
+        assert bench.last["reason"] == "The operator said it doesn't work"
 
     def test_the_operator_says_no(self):
         beam = Sensor(False)
@@ -408,6 +448,7 @@ class TestChecks:
         bench.wait(0.8)
         beam.value = False
         bench.wait(0.3)
+        bench.tap("pass")
         assert bench.last["result"] == "pass"
 
     def test_only_the_operator_decides(self):

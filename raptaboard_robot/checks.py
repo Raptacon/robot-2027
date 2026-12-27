@@ -19,9 +19,9 @@ Example:
 
 Each check but :func:`seen` also brings a widget to its step, showing what the
 robot reads now: a light for a beam or a switch, a number for the others (for
-:func:`moved`, how far it has moved since the step began). After a number the
-step waits for the operator to tap Next, so there's time to look at it; the
-others go on by themselves. ``acknowledge`` changes that for one step.
+:func:`moved`, how far it has moved since the step began). Once one of these
+passes, the step waits for the operator to tap Next, so they see that it did;
+:func:`seen` goes on by itself. ``acknowledge`` changes that for one step.
 
 Writing your own (most teams never need to): a check is a function that takes
 a :class:`Look` and yields, once a loop, what the operator should do now. It

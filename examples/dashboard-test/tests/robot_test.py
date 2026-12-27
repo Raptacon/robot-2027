@@ -569,20 +569,27 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
     assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
 
 
-def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, tmp_path):
+def test_the_sims_inputs_are_yours_unless_the_pretend_hands_are_on(free_inputs, tmp_path, request):
     import ntcore
+    import tunables
+    import wpilib
     from raptaboard_robot.run import Run
-    from sample_checklists import PRETEND_HANDS, SampleCheckout
+    from sample_checklists import SampleCheckout
     from wpilib.simulation import DIOSim
 
+    # The robot does this as it starts, so its tunables are on NetworkTables.
+    network = ntcore.NetworkTableInstance.get_default()
+    tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
+    request.addfinalizer(tunables.TunableRegistry.reset)
     sample = SampleCheckout(tmp_path)
-    hands = ntcore.NetworkTableInstance.get_default().get_boolean_topic(PRETEND_HANDS).get_entry(False)
+    hands = network.get_boolean_topic("/Tunables/DashTest/PretendHands").get_entry(False)
     sensors = sample.sensors
     lower = DIOSim(sensors.lower_beam)
     nt = ntcore.NetworkTableInstance.get_default()
     light = nt.get_boolean_topic("/Checkout/Readings/sample-feeder/lower-beam").subscribe(False)
 
     def loop():
+        tunables.TunableRegistry.update()
         sample.periodic(enabled=False, connected=True)
 
     # At the lower beam's step, where the script would act.
