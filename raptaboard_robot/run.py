@@ -39,6 +39,23 @@ class Refused(Exception):
 
 
 @dataclass(frozen=True)
+class Hands:
+    """What a ``run`` step is told each loop.
+
+    Attributes:
+        pressed: The step's button is down.
+        blocked: Why its motors can't run now. Empty when they can.
+        stopped: Something else ended its command since the last loop.
+        also: Other commands that started while its motors ran.
+    """
+
+    pressed: bool = False
+    blocked: str = ""
+    stopped: bool = False
+    also: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Place:
     """One step in the row of all steps.
 
@@ -88,7 +105,8 @@ class Run:
 
     Attributes:
         results: Every result so far, as the dashboard gets them. A step tried twice has two.
-        phase: ``waiting``, ``judging``, ``failed`` or ``finished``.
+        phase: ``waiting``, ``judging``, ``failed`` or ``finished``. A ``run`` step has ``blocked``, ``ready``
+            and ``running`` instead of ``waiting``.
         message: What the operator should do now.
     """
 
@@ -124,6 +142,11 @@ class Run:
 
     def _last(self, path: tuple[str, ...], step: str) -> dict[str, Any] | None:
         return next((r for r in reversed(self.results) if r["path"] == list(path) and r["step"] == step), None)
+
+    @property
+    def moving(self) -> bool:
+        """Whether the step's motors may run now."""
+        return self.phase == "running"
 
     @property
     def waits_for_next(self) -> bool:
@@ -203,7 +226,12 @@ class Run:
         self._just_answered = False
         self._note = ""
         step = self.place.step
-        if step.check is not None:
+        # A button that's already down doesn't start a motor: it has to be let go first.
+        self._armed = self._on = self._was_pressed = False
+        self._why_stopped = ""
+        if step.moves is not None:
+            self.phase = "blocked"
+        elif step.check is not None:
             self._watching = step.check(Look(now))
             self._ask_check(None)
 
@@ -212,12 +240,18 @@ class Run:
         self._watching = None
         self.phase, self.message = phase, message
 
-    def update(self, now: float) -> None:
+    def update(self, now: float, hands: Hands | None = None) -> None:
         """Look at the step's check. Call this every loop.
 
         Args:
             now: The time, seconds.
+            hands: For a ``run`` step, its button and whether its motors can run. Without it they can't.
         """
+        if self.place.step.moves is not None:
+            self._looked = now
+            if self.phase in ("blocked", "ready", "running"):
+                self._run_motors(now, hands or Hands(blocked="The robot can't run motors now"))
+            return
         if self._watching is None:
             self._looked = now
             return
@@ -230,6 +264,79 @@ class Run:
         self._ask_check(Look(now, self._answered, last))
         if last and self._watching is not None and self.phase == "waiting":
             self._decide(Found(False, reason=f"Took longer than {limit:g} s"), now)
+
+    def _run_motors(self, now: float, hands: Hands) -> None:
+        """One loop of a ``run`` step that isn't decided yet."""
+        here, moves = self.place, self.place.step.moves
+        assert moves is not None
+        button, press = moves.button.name, "Press" if moves.toggle else "Hold"
+        if hands.blocked or hands.stopped:
+            if hands.stopped and self.phase == "running":
+                self._why_stopped = "Something else stopped it. "
+            self._watching = None
+            self._armed = self._on = False
+            self.phase, self.message = "blocked", hands.blocked
+            if hands.blocked:
+                self._why_stopped = ""
+                return
+        if not self._armed:
+            self._was_pressed = hands.pressed
+            self._armed = not hands.pressed
+            if hands.pressed:
+                self.phase, self.message = "blocked", f"{self._why_stopped}Let go of {button} first"
+                return
+        if not moves.toggle:
+            self._on = hands.pressed
+        elif hands.pressed and not self._was_pressed:
+            self._on = not self._on
+        self._was_pressed = hands.pressed
+        also = f". {', '.join(hands.also)} also started: is its button only for Teleop?" if hands.also else ""
+
+        if self._on and self.phase != "running":
+            self.phase, self._ran_from, self._why_stopped = "running", now, ""
+            self._start_check(now)
+        elif self.phase == "running" and not self._on:
+            if self.place.step.check is None:
+                self._decide(Found(True, f"ran for {now - self._ran_from:.1f} s"), now)
+                return
+            self._watching = None
+            self.phase, self._why_stopped = "ready", "Stopped before it was done. "
+        elif self.phase == "running":
+            self._check_while_running(now)
+        if self.place is not here:
+            return  # It passed, and the next step is up already.
+        if self.phase == "running":
+            keep = f"Press {button} to stop" if moves.toggle else f"Keep holding {button}"
+            self.message = f"{keep}. {self._check_says}".rstrip(". ") + also
+        elif self.phase in ("blocked", "ready"):
+            self.phase, self.message = "ready", f"{self._why_stopped}{press} {button} to start{also}"
+
+    def _start_check(self, now: float) -> None:
+        self._check_says = ""
+        check = self.place.step.check
+        if check is not None:
+            self._watching = check(Look(now))
+            self._look_while_running(None)
+
+    def _check_while_running(self, now: float) -> None:
+        here = self.place
+        last = now - self._ran_from >= self.place.step.shown["limit_s"]
+        if self._watching is not None:
+            # The question comes once the motors have stopped, so a check that asks is told yes.
+            self._look_while_running(Look(now, True, last))
+        if last and self.place is here and self.phase == "running":
+            limit = f"{self.place.step.shown['limit_s']:g} s"
+            if self.place.step.check is None:
+                self._decide(Found(True, f"ran for {limit}"), now)
+            else:
+                self._watching = None
+                self._decide(Found(False, reason=f"Took longer than {limit}"), now)
+
+    def _look_while_running(self, look: Look | None) -> None:
+        here = self.place
+        self._ask_check(look)
+        if self.place is here and self._watching is not None:
+            self._check_says, self.phase = self.message, "running"
 
     def _ask_check(self, look: Look | None) -> None:
         """One loop of the check: from its start when there's no look yet."""

@@ -31,6 +31,9 @@ Some steps ask a person, and some the robot decides by watching its sensors:
     >>> after_match.confirm("look", "Nothing loose or bent")
     >>> after_match.watch("beam", "Block the feeder's beam", beam_break(lambda: False), ask="Does it show broken?")
 
+A step can also run motors while someone holds a controller button, and nothing else can
+use that subsystem meanwhile (:meth:`Checklist.run`).
+
 A menu, checkbox or label can also go at the top of raptaboard's window, there
 whatever tab is open (``raptaboard_robot/menus.py``):
 
@@ -45,6 +48,7 @@ shows them), ``raptaboard_robot/checks.py`` has every check.
 from raptaboard_robot.catalog import PageError
 from raptaboard_robot.checklists import Checklist, ChecklistError
 from raptaboard_robot.checks import beam_break, moved, pressed, seen, within
+from raptaboard_robot.controls import controller_button
 from raptaboard_robot.deck import choices, hold_key, set_key, step, toggle_key
 from raptaboard_robot.menus import MenuItem, checkbox, chooser, info, menu_add, menu_remove
 from raptaboard_robot.pages import Layout, Page
@@ -82,6 +86,7 @@ __all__ = [
     "choices",
     "chooser",
     "command",
+    "controller_button",
     "field",
     "gauge",
     "graph",

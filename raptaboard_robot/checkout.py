@@ -6,8 +6,10 @@ and call :meth:`Checkout.periodic` every loop. raptaboard shows them from
 version 0.8.0; everything is under ``/Checkout/`` (raptaboard's
 ``docs/checklists.md`` describes it, for writing another dashboard).
 
-It never moves the robot. A run can only be started while the robot is
-disabled, and the lists only look at sensors and ask people.
+A run can only be started while the robot is disabled. Only a list's ``run``
+steps move anything, and only while the robot is enabled in Utility mode, away
+from the field, with a person holding the step's controller button. Those need
+the command scheduler to be running, as in a ``TimedCommandRobot``.
 
 Example:
     .. code-block:: python
@@ -26,12 +28,15 @@ import os
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import ntcore
 
 from raptaboard_robot.checklists import READINGS, Checklist, ChecklistError
 from raptaboard_robot.run import NAME_LENGTH, Refused, Run
+
+if TYPE_CHECKING:
+    from raptaboard_robot.motors import Motors
 
 FORMAT = 1
 """The version of what's published, for dashboards to check."""
@@ -72,6 +77,7 @@ class Checkout:
         self._offer = ""
         self._answered: dict[str, str] = {}
         self.run: Run | None = None
+        self._motors: Motors | None = None
         self._read_file()
         self._format = self._nt.get_integer_topic("/Checkout/Format").publish()
         self._format.set(FORMAT)
@@ -99,12 +105,24 @@ class Checkout:
         for id, each in new.items():
             if self._lists.get(id, each) is not each:
                 raise ChecklistError(f"There is already another checklist with the id {id!r}.")
+        for each in new.values():
+            for step in each.steps:
+                if step.moves is not None:
+                    self._get_motors().add(each.title, step)
         for page in dict.fromkeys(checklist.pages()):
             if not page.published:
                 page.publish(self._nt)
         self._lists |= new
         for id, each in new.items():
             self._publish(f"Lists/{id}", each.to_dict())
+
+    def _get_motors(self) -> "Motors":
+        if self._motors is None:
+            # Here, not at the top: a team without commands2 can still have the other steps.
+            from raptaboard_robot.motors import Motors
+
+            self._motors = Motors()
+        return self._motors
 
     def offer(self, checklist: Checklist) -> None:
         """Suggest starting a list, after a match for example. The dashboard shows a notice; nobody has to.
@@ -134,7 +152,13 @@ class Checkout:
             for sent in requests.read_queue():
                 self._take(sent.value, enabled, now)
         if self._going():
-            self.run.update(now)
+            step = self.run.place.step
+            self.run.update(now, self._get_motors().look(step) if step.moves is not None else None)
+        if self._motors is not None:
+            # Also after an answer: the run may be at another step by now, and the motors have to stop.
+            self._motors.follow(
+                self.run.place.step if self._going() else None, self.run is not None and self.run.moving
+            )
         self._show_state()
         self._show_reading()
 

@@ -25,12 +25,17 @@ Example:
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from raptaboard_robot.catalog import PageError
 from raptaboard_robot.checks import Check, CheckWithReading, Reading
 from raptaboard_robot.pages import Page
 from raptaboard_robot.widgets import Widget, light, number
+
+if TYPE_CHECKING:
+    from commands2 import Command, Subsystem
+
+    from raptaboard_robot.controls import ControllerButton
 
 SKIP_REASONS = (
     "Not testable in current location",
@@ -86,17 +91,42 @@ def _reading_widget(reading: Reading, topic: str) -> Widget:
 
 
 @dataclass(frozen=True)
+class Moves:
+    """What a ``run`` step moves, and the button that lets it.
+
+    Attributes:
+        command: Runs while the button is held.
+        button: The controller button.
+        toggle: One press turns it on and the next off, instead of holding.
+        also_own: More subsystems to keep the robot's own commands off.
+        idle: Runs while the button isn't held.
+    """
+
+    command: "Command"
+    button: "ControllerButton"
+    toggle: bool = False
+    also_own: "tuple[Subsystem, ...]" = ()
+    idle: "Command | None" = None
+
+    def subsystems(self) -> "set[Subsystem]":
+        """Everything the step owns while it's up."""
+        idle = set() if self.idle is None else self.idle.get_requirements()
+        return {*self.command.get_requirements(), *self.also_own, *idle}
+
+
+@dataclass(frozen=True)
 class Step:
     """One step. Made by :class:`Checklist`'s methods, not by hand.
 
     Attributes:
         id: Its short name, used once in its list.
-        kind: ``confirm``, ``watch``, ``enter`` or ``list``.
+        kind: ``confirm``, ``watch``, ``run``, ``enter`` or ``list``.
         title: What to do, in a few words.
         shown: Everything the dashboard is told about it.
-        check: How a ``watch`` step is decided.
+        check: How a ``watch`` or ``run`` step is decided.
         checklist: The list a ``list`` step runs.
         page: The page that goes with it.
+        moves: What a ``run`` step moves.
     """
 
     id: str
@@ -106,10 +136,11 @@ class Step:
     check: Check | None = field(default=None, repr=False)
     checklist: "Checklist | None" = field(default=None, repr=False)
     page: Page | None = field(default=None, repr=False)
+    moves: Moves | None = field(default=None, repr=False)
 
     @property
     def verdict(self) -> str:
-        """Who decides a ``watch`` step: ``robot``, ``operator`` or ``both``."""
+        """Who decides a ``watch`` or ``run`` step: ``robot``, ``operator`` or ``both``."""
         return self.shown.get("verdict", "robot")
 
     @property
@@ -199,6 +230,7 @@ class Checklist:
         checklist: "Checklist | None" = None,
         widgets: Iterable[Widget] = (),
         page: Page | None = None,
+        moves: Moves | None = None,
     ) -> None:
         where = f"{self.title}, step {id!r}"
         _check_id(f"{self.title}: step", id)
@@ -222,7 +254,7 @@ class Checklist:
         shown |= settings or {}
         if own := self._reasons(where, skip_reasons, ()):
             shown["skip_reasons"] = list(self._reasons(where, own, self.skip_reasons))
-        self.steps.append(Step(id, kind, title, shown, check, checklist, page))
+        self.steps.append(Step(id, kind, title, shown, check, checklist, page, moves))
 
     def confirm(
         self,
@@ -297,7 +329,22 @@ class Checklist:
         where = f"{self.title}, step {id!r}"
         if not callable(check):
             raise ChecklistError(f"{where} needs a check, such as moved(...), not {check!r}.")
-        verdict = verdict or ("both" if ask.strip() else "robot")
+        settings, widgets = self._decided(where, id, check, ask, verdict, acknowledge, limit_s, widgets)
+        self._add(id, "watch", title, text, live, skip_reasons, settings, check=check, widgets=widgets, page=page)
+
+    def _decided(
+        self,
+        where: str,
+        id: str,
+        check: Check | None,
+        ask: str,
+        verdict: str,
+        acknowledge: bool | None,
+        limit_s: float | None,
+        widgets: Iterable[Widget] | None,
+    ) -> tuple[dict[str, Any], Iterable[Widget]]:
+        """The settings for who decides a step, and the widgets to show with it."""
+        verdict = verdict or ("robot" if not ask.strip() else "operator" if check is None else "both")
         if verdict not in ("robot", "operator", "both"):
             raise ChecklistError(f"{where}: verdict is robot, operator or both, not {verdict!r}.")
         if (verdict == "robot") == bool(ask.strip()):
@@ -317,7 +364,80 @@ class Checklist:
             settings["limit_s"] = limit_s
         if widgets is None:
             widgets = [] if reading is None else [_reading_widget(reading, f"{READINGS}/{self.id}/{id}")]
-        self._add(id, "watch", title, text, live, skip_reasons, settings, check=check, widgets=widgets, page=page)
+        return settings, widgets
+
+    def run(
+        self,
+        id: str,
+        title: str,
+        command: "Command",
+        text: str = "",
+        *,
+        button: "ControllerButton",
+        limit_s: float,
+        check: Check | None = None,
+        toggle: bool = False,
+        also_own: "Iterable[Subsystem]" = (),
+        idle: "Command | None" = None,
+        ask: str = "",
+        verdict: str = "",
+        acknowledge: bool | None = None,
+        live: Iterable[str] = (),
+        widgets: Iterable[Widget] | None = None,
+        skip_reasons: Iterable[str] = (),
+        page: Page | None = None,
+    ) -> None:
+        """Add a step that runs motors while a person holds a controller button.
+
+        The motors run only while the robot is enabled in Utility mode with no
+        FMS, and stop when the button is let go, the check has decided, or the
+        time is up. **Ending the command must stop the motors.**
+
+        While the step is up it owns the command's subsystems: their default
+        commands and normal buttons do nothing. Other subsystems' buttons still
+        work, so add those to ``also_own`` or let their buttons work only in Teleop.
+
+        Args:
+            id: Its short name, used once in this list.
+            title: What to do, in a few words.
+            command: What to run, such as ``shooter.spin_at(2000)``. Make it for this step only,
+                with its subsystem as a requirement, as usual.
+            text: The full instructions.
+            button: The button to hold, from :func:`~raptaboard_robot.controls.controller_button`.
+            limit_s: The most seconds it may run at a time. With a check, running out fails the step.
+            check: How the robot decides, looking only while the motors run. Left out, the
+                operator decides once they've let go, so it needs ``ask``.
+            toggle: One press turns the motors on and the next off, for when a person can't hold
+                the button and do the step too. Disabling the robot turns it off as well.
+            also_own: More subsystems to keep the robot's own commands off, such as the
+                drivetrain, so the sticks don't drive.
+            idle: Runs while the button isn't held. An arm needs one that holds it up, as its
+                default command is off.
+            ask: A question for the operator, once the motors have stopped.
+            verdict: As for :meth:`watch`.
+            acknowledge: As for :meth:`watch`.
+            live: Topics to show beside it.
+            widgets: Widgets to show with it. Left out, the check's own.
+            skip_reasons: This step's own reasons to skip it, offered first.
+            page: A page that goes with it.
+
+        Raises:
+            ChecklistError: If something here can't work.
+        """
+        where = f"{self.title}, step {id!r}"
+        if check is None and (not ask.strip() or verdict not in ("", "operator")):
+            raise ChecklistError(f"{where} needs a check, or an ask for the operator to decide.")
+        if check is not None and not callable(check):
+            raise ChecklistError(f"{where} needs a check, such as within(...), not {check!r}.")
+        moves = Moves(command, button, toggle, tuple(also_own), idle)
+        if not command.get_requirements():
+            raise ChecklistError(f"{where}: its command has no subsystem, so nothing would keep other commands off it.")
+        settings, widgets = self._decided(where, id, check, ask, verdict, acknowledge, limit_s, widgets)
+        settings["control"] = "toggle" if toggle else "hold"
+        settings["controller"] = {"port": button.port, "button": button.button, "label": button.label}
+        self._add(
+            id, "run", title, text, live, skip_reasons, settings, check=check, widgets=widgets, page=page, moves=moves
+        )
 
     def enter(
         self,

@@ -22,14 +22,19 @@ that's 12 V unless you change it.
 
 Two steps need no sensor: connect the Driver Station before the sensors, and disable
 the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
-to tap anything. The others wait for Next once they pass, so you see that they did. No
-step enables the robot, as none runs a motor yet.
+to tap anything. The others wait for Next once they pass, so you see that they did.
+
+The flywheel's steps run a motor, a simulated one (:class:`SampleFlywheel`), so they need a
+controller 0 and the robot enabled in Utility mode. With no controller, drag "Keyboard 0" onto
+Joystick 0 in the sim's window: A is then the Z key and B the X key. The pretend hands don't hold the
+button, as holding it is what there is to try. B is a normal button, which spins the same
+flywheel at 1000 rpm in any mode: during these steps it does nothing.
 
 The intake's wheel step has a page of its own (:func:`intake_page`), which its
 "Open page" button shows. Turn on ``/DashTest/ShowPage`` to have the robot open the
 other one, :func:`sample_page`.
 
-Nothing here moves a robot.
+Nothing here moves a real robot.
 """
 
 import sys
@@ -37,9 +42,11 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+import commands2
 import ntcore
 import tunables
 import wpilib
+from commands2.button import Trigger
 from wpilib.simulation import DIOSim, QuadratureEncoderSim
 
 # raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
@@ -50,6 +57,7 @@ from raptaboard_robot import (  # noqa: E402
     Page,
     beam_break,
     choices,
+    controller_button,
     graph,
     moved,
     number,
@@ -117,6 +125,44 @@ class SampleSensors:
     def battery_volts(self) -> float:
         """The battery's voltage as the robot measures it (V)."""
         return wpilib.RobotController.get_battery_voltage()
+
+
+class SampleFlywheel(commands2.Subsystem):
+    """A made-up flywheel: its motor and its speed are only numbers. A team's own would set a real motor's volts."""
+
+    RPM_PER_VOLT = 500.0
+    """How fast it ends up for each volt."""
+    CATCH_UP_S = 0.4
+    """How long it takes to get about two thirds of the way to a new speed (s)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_name("Flywheel")
+        self.volts = 0.0
+        self._rpm = 0.0
+
+    def rpm(self) -> float:
+        """How fast it spins (rpm)."""
+        return self._rpm
+
+    def periodic(self) -> None:
+        """Turn the made-up motor for one 20 ms loop."""
+        self._rpm += (self.volts * self.RPM_PER_VOLT - self._rpm) * 0.02 / self.CATCH_UP_S
+
+    def spin_at(self, rpm: float) -> commands2.Command:
+        """Spin until the command ends, which stops the motor.
+
+        Args:
+            rpm: How fast.
+        """
+
+        def spin() -> None:
+            self.volts = rpm / self.RPM_PER_VOLT
+
+        def stop() -> None:
+            self.volts = 0.0
+
+        return self.run_end(spin, stop).with_name(f"Flywheel at {rpm:g} rpm")
 
 
 # What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
@@ -205,11 +251,56 @@ class SimHands:
         self._at = None
 
 
-def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enabled: Callable[[], bool]) -> Checklist:
-    """The list to start: a check after a match, with two subsystems' lists in it.
+def flywheel_checklist(flywheel: SampleFlywheel) -> Checklist:
+    """The steps that run a motor: one held, and one that a press turns on and off.
+
+    Args:
+        flywheel: What to spin.
+    """
+    a = controller_button(0, "face_down")
+    readings = f"{READINGS}/sample-flywheel"
+    checklist = Checklist(
+        "sample-flywheel",
+        "Flywheel",
+        when="repair",
+        text="Runs a simulated motor. It needs controller 0, and the robot enabled in Utility mode.",
+        skip_reasons=["No controller here"],
+    )
+    checklist.run(
+        "spin",
+        "Spin to 2000 rpm",
+        flywheel.spin_at(2000),
+        "Hands clear. Hold A until it asks about the graph. Letting go stops it.",
+        button=a,
+        check=within(flywheel.rpm, 2000, tolerance=50, for_s=1.0, unit="rpm"),
+        limit_s=10.0,
+        ask="Did the graph settle at 2000 rpm without swinging?",
+        widgets=[
+            graph(f"{readings}/spin", title="Speed", unit="rpm", size=(4, 2)),
+            number(f"{readings}/spin", title="Now", unit="rpm", font_size=32.0),
+        ],
+    )
+    checklist.run(
+        "listen",
+        "Listen to it at 1000 rpm",
+        flywheel.spin_at(1000),
+        "Press A to start it and again to stop it, so your hands are free. It stops by itself after 30 s.",
+        button=a,
+        toggle=True,
+        limit_s=30.0,
+        ask="Did it run without rattling?",
+    )
+    return checklist
+
+
+def sample_checklist(
+    sensors: SampleSensors, flywheel: SampleFlywheel, connected: Callable[[], bool], enabled: Callable[[], bool]
+) -> Checklist:
+    """The list to start: a check after a match, with three subsystems' lists in it.
 
     Args:
         sensors: The sensors to check.
+        flywheel: The flywheel to spin.
         connected: Reads whether the Driver Station is connected.
         enabled: Reads whether the robot is enabled.
     """
@@ -272,7 +363,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
         "sample-after-match",
         "After match (sample)",
         when="match",
-        text="Pretend sensors: nothing on the robot moves. Put it on blocks anyway, for the habit.",
+        text="Pretend sensors and a pretend flywheel. Put the robot on blocks anyway, for the habit.",
     )
     after_match.confirm("loose", "Nothing loose or bent", "Walk round the robot. Look at the bumpers, belts and wires.")
     after_match.enter(
@@ -298,6 +389,7 @@ def sample_checklist(sensors: SampleSensors, connected: Callable[[], bool], enab
     )
     after_match.sublist(feeder)
     after_match.sublist(intake)
+    after_match.sublist(flywheel_checklist(flywheel))
     after_match.watch(
         "disable",
         "Disable the robot",
@@ -363,7 +455,11 @@ class SampleCheckout:
         self._pretend.add("On", True)
         self._pretend.set_default("On" if pretend_hands else "Off")
         tunables.publish(PRETEND_HANDS, self._pretend)
-        self.list = sample_checklist(self.sensors, lambda: self._connected, lambda: self._was_enabled)
+        self.flywheel = SampleFlywheel()
+        # A normal button, as most teams bind them: it works in every mode.
+        pad = wpilib.Gamepad(0)
+        Trigger(pad.get_face_right_button).while_true(self.flywheel.spin_at(1000))
+        self.list = sample_checklist(self.sensors, self.flywheel, lambda: self._connected, lambda: self._was_enabled)
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)
         self.page = sample_page()

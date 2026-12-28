@@ -531,8 +531,8 @@ def free_inputs():
 
 
 def test_the_sample_checklist_can_be_finished(free_inputs):
-    from raptaboard_robot.run import Run
-    from sample_checklists import SampleSensors, SimHands, sample_checklist
+    from raptaboard_robot.run import Hands, Run
+    from sample_checklists import SampleFlywheel, SampleSensors, SimHands, sample_checklist
 
     now = 0.0
     sensors = SampleSensors()
@@ -540,7 +540,10 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
     hands.periodic(None, now)
     assert sensors.note_seen() and not sensors.lower_blocked(), "only the stuck sensor reads wrong before its step"
     connected, enabled = False, True
-    run = Run(sample_checklist(sensors, lambda: connected, lambda: enabled), number=1, by="Sam", now=now)
+    flywheel = SampleFlywheel()
+    checklist = sample_checklist(sensors, flywheel, lambda: connected, lambda: enabled)
+    run = Run(checklist, number=1, by="Sam", now=now)
+    pressed = False
     entered = {"resting": 12.7, "battery": 12, "remember": "New bumper"}
     failed = []
     while run.phase != "finished":
@@ -564,7 +567,11 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
             now += 1.0
         now += 0.02
         hands.periodic(run, now)
-        run.update(now)
+        # A finger on the button: held, or pressed for a loop to turn the toggle on and off.
+        pressed = step.kind == "run" and run.phase in ("ready", "running") and not (pressed and step.moves.toggle)
+        run.update(now, Hands(pressed=pressed))
+        flywheel.volts = 4.0 if run.moving else 0.0
+        flywheel.periodic()
     assert run.state()["result"] == "pass"
     assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
 
@@ -619,6 +626,54 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, t
     assert sensors.lower_blocked()
 
 
+def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs, tmp_path):
+    """With the real scheduler, Driver Station and controller. Tests written by Claude."""
+    import commands2
+    import hal
+    import wpilib
+    from raptaboard_robot.run import Run
+    from sample_checklists import SampleCheckout
+    from wpilib.simulation import DriverStationSim, GamepadSim
+
+    commands2.CommandScheduler.reset_instance()
+    hal.initialize()
+    wpilib.RobotState.observe_user_program_starting()
+    pad = GamepadSim(0)
+    pad.set_buttons_available(0x7FFF)
+    try:
+        sample = SampleCheckout(tmp_path)
+
+        def loops(count):
+            for _ in range(count):
+                DriverStationSim.notify_new_data()
+                commands2.CommandScheduler.get_instance().run()
+                sample.periodic(enabled=wpilib.RobotState.is_enabled(), connected=True)
+
+        DriverStationSim.set_ds_attached(True)
+        DriverStationSim.set_robot_mode(hal.RobotMode.UTILITY)
+        DriverStationSim.set_enabled(True)
+        loops(2)
+        pad.set_face_right_button(True)
+        loops(150)
+        assert sample.flywheel.rpm() == pytest.approx(1000, abs=5), "the normal button works with no step up"
+        sample.checkout.run = run = Run(sample.list, number=1, now=0.0)
+        while run.place.step.id != "spin":
+            run._go_on(0.0) if run.place.step.id != "sample-flywheel" else run._start_list({}, 0.0)
+        loops(150)
+        assert sample.flywheel.rpm() < 5, "and not during the step"
+        pad.set_face_down_button(True)
+        loops(100)
+        assert sample.flywheel.rpm() > 1900
+        pad.set_face_down_button(False)
+        loops(2)
+        assert sample.flywheel.volts == 0.0
+    finally:
+        commands2.CommandScheduler.get_instance().cancel_all()
+        commands2.CommandScheduler.reset_instance()
+        DriverStationSim.reset_data()
+        DriverStationSim.notify_new_data()
+
+
 def test_the_sample_pages_topics_are_published():
     import ntcore
     from dashboard_test_topics import DashboardTestTopics
@@ -632,10 +687,11 @@ def test_the_sample_pages_topics_are_published():
 
 def test_a_low_battery_fails_the_powered_on_step(free_inputs):
     from raptaboard_robot.run import Run
-    from sample_checklists import SampleSensors, sample_checklist
+    from sample_checklists import SampleFlywheel, SampleSensors, sample_checklist
     from wpilib.simulation import SystemcoreSim
 
-    run = Run(sample_checklist(SampleSensors(), lambda: True, lambda: False), number=1, now=0.0)
+    checklist = sample_checklist(SampleSensors(), SampleFlywheel(), lambda: True, lambda: False)
+    run = Run(checklist, number=1, now=0.0)
     while run.place.step.id != "powered":
         run._go_on(0.0)
     try:
