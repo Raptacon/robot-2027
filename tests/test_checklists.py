@@ -149,6 +149,26 @@ class TestDescribing:
         with pytest.raises(ChecklistError, match=says):
             make()
 
+    def test_a_steps_graph_shows_enough_to_review(self):
+        checklist = Checklist("arm", "Arm")
+        speed = "/Telemetry/Arm/rpm"
+        checklist.confirm("usual", "Look", widgets=[graph(speed)])
+        checklist.confirm("own", "Look", widgets=[graph(speed, time_displayed=5.0, history_kept=20.0)])
+        still = seen(lambda: True, "Wait")
+        checklist.watch("long", "Watch", still, limit_s=60.0, widgets=[graph(speed)])
+        checklist.watch("longest", "Watch", still, limit_s=600.0, widgets=[graph(speed)])
+        checklist.watch("short", "Watch", still, limit_s=60.0, widgets=[graph(speed, time_displayed=5.0)])
+        checklist.watch("longer", "Watch", still, limit_s=60.0, widgets=[graph(speed, time_displayed=90.0)])
+        shown = [step.shown["widgets"][0]["properties"] for step in checklist.steps]
+        assert [(p["time_displayed"], p["history_kept"]) for p in shown] == [
+            (30.0, 300.0),
+            (5.0, 20.0),
+            (75.0, 300.0),
+            (615.0, 300.0),
+            (60.0, 300.0),
+            (90.0, 300.0),
+        ]
+
     def test_widgets_on_a_step(self):
         checklist = Checklist("arm", "Arm")
         wide = graph("/Telemetry/Arm/angle_rad", size=(4, 2))

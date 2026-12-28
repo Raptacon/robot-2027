@@ -229,6 +229,7 @@ class Run:
         # A button that's already down doesn't start a motor: it has to be let go first.
         self._armed = self._on = self._was_pressed = False
         self._why_stopped = ""
+        self._seen: Found | None = None
         if step.moves is not None:
             self.phase = "blocked"
         elif step.check is not None:
@@ -271,6 +272,9 @@ class Run:
         assert moves is not None
         button, press = moves.button.name, "Press" if moves.toggle else "Hold"
         if hands.blocked or hands.stopped:
+            if self.moving and self._seen is not None:
+                self._ask_about(self._seen)
+                return
             if hands.stopped and self.phase == "running":
                 self._why_stopped = "Something else stopped it. "
             self._watching = None
@@ -290,14 +294,16 @@ class Run:
         elif hands.pressed and not self._was_pressed:
             self._on = not self._on
         self._was_pressed = hands.pressed
-        also = f". Also started: {', '.join(hands.also)}" if hands.also else ""
+        also = f"\nAlso started: {', '.join(hands.also)}" if hands.also else ""
 
         if self._on and self.phase != "running":
             self.phase, self._ran_from, self._why_stopped = "running", now, ""
             self._start_check(now)
         elif self.phase == "running" and not self._on:
             if self.place.step.check is None:
-                self._decide(Found(True, f"ran for {now - self._ran_from:.1f} s"), now)
+                self._seen = Found(True, f"ran for {now - self._ran_from:.1f} s")
+            if self._seen is not None:
+                self._ask_about(self._seen)
                 return
             self._watching = None
             self.phase, self._why_stopped = "ready", "Stopped before it was done. "
@@ -306,13 +312,28 @@ class Run:
         if self.place is not here:
             return  # It passed, and the next step is up already.
         if self.phase == "running":
-            keep = f"Press {button} to stop" if moves.toggle else f"Keep holding {button}"
-            self.message = f"{keep}. {self._check_says}".rstrip(". ") + also
+            self.message = self._while_running(button, moves.toggle) + also
         elif self.phase in ("blocked", "ready"):
             self.phase, self.message = "ready", f"{self._why_stopped}{press} {button} to start{also}"
 
+    def _while_running(self, button: str, toggle: bool) -> str:
+        """What to tell the operator while the motors run."""
+        if self._seen is None and self.place.step.check is not None:
+            keep = f"Press {button} to stop" if toggle else f"Keep holding {button}"
+            return f"{keep}. {self._check_says}".rstrip(". ")
+        # Their turn: the question now, so they know what to look at, and the answer once it has stopped.
+        found = f"The robot saw {self._seen.measured}. " if self._seen is not None and self._seen.measured else ""
+        keep = "Leave it running" if toggle else f"Keep holding {button}"
+        answer = f"Press {button} to stop it and answer" if toggle else "Let go to answer"
+        return f"{found}{keep} and look:\n{self.place.step.shown['ask']}\n{answer}"
+
+    def _ask_about(self, found: Found) -> None:
+        """Stop the motors, and ask the operator about what they saw."""
+        self._watching, self._found = None, found
+        self.phase, self.message = "judging", found.measured
+
     def _start_check(self, now: float) -> None:
-        self._check_says = ""
+        self._check_says, self._seen = "", None
         check = self.place.step.check
         if check is not None:
             self._watching = check(Look(now))
@@ -322,12 +343,12 @@ class Run:
         here = self.place
         last = now - self._ran_from >= self.place.step.shown["limit_s"]
         if self._watching is not None:
-            # The question comes once the motors have stopped, so a check that asks is told yes.
+            # The question is answered once the motors have stopped, so a check that asks is told yes.
             self._look_while_running(Look(now, True, last))
         if last and self.place is here and self.phase == "running":
             limit = f"{self.place.step.shown['limit_s']:g} s"
-            if self.place.step.check is None:
-                self._decide(Found(True, f"ran for {limit}"), now)
+            if self.place.step.check is None or self._seen is not None:
+                self._ask_about(self._seen or Found(True, f"ran for {limit}"))
             else:
                 self._watching = None
                 self._decide(Found(False, reason=f"Took longer than {limit}"), now)
@@ -366,6 +387,10 @@ class Run:
     def _decide(self, found: Found, now: float) -> None:
         """The robot's check is finished: ask the operator too, or that's the result."""
         verdict = self.place.step.verdict
+        if self.moving and (verdict == "operator" or (verdict == "both" and found.passed)):
+            # The robot is content, and the operator has yet to look: the motors run on until they let go.
+            self._watching, self._seen = None, found
+            return
         done = verdict == "robot" or self._answered
         if found.passed and done and self.place.step.acknowledge and not self._just_answered:
             # The robot is content. The operator looks, or finishes turning, and goes on.

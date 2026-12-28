@@ -20,8 +20,8 @@ and the wheel never turns, so its step runs out of time.
 The robot also checks its own battery voltage once it's on. In the simulator
 that's 12 V unless you change it.
 
-Two steps need no sensor: connect the Driver Station before the sensors, and disable
-the robot after them. Each passes by itself as soon as robot code sees it, so nobody has
+Three steps need no sensor: connect the Driver Station before the sensors, enable the robot
+right before the first motor, and disable it after the last. Each passes by itself as soon as robot code sees it, so nobody has
 to tap anything. The others wait for Next once they pass, so you see that they did.
 
 The flywheel's steps run a motor, a simulated one (:class:`SampleFlywheel`), so they need a
@@ -83,6 +83,11 @@ PRETEND_HANDS = "DashTest/PretendHands"
 
 It isn't a plain true or false, as the sim's window can't open one of those, only a chooser.
 """
+
+ENABLE = """1. Pick Utility mode in the Driver Station
+2. Check that everyone is clear of the robot
+3. Click Enable in the Driver Station"""
+"""What to do before the first motor."""
 
 COUNTS_PER_TURN = 2048
 """The wheel encoder's pulses in one turn."""
@@ -252,11 +257,12 @@ class SimHands:
         self._at = None
 
 
-def flywheel_checklist(flywheel: SampleFlywheel) -> Checklist:
+def flywheel_checklist(flywheel: SampleFlywheel, can_move: Callable[[], bool]) -> Checklist:
     """The steps that run a motor: one held, and one that a press turns on and off.
 
     Args:
         flywheel: What to spin.
+        can_move: Reads whether the robot is enabled in Utility mode.
     """
     a = controller_button(0, "face_down")
     readings = f"{READINGS}/sample-flywheel"
@@ -267,14 +273,20 @@ def flywheel_checklist(flywheel: SampleFlywheel) -> Checklist:
         text="Runs a simulated motor. It needs controller 0, and the robot enabled in Utility mode.",
         skip_reasons=["No controller here"],
     )
+    checklist.watch(
+        "enable",
+        "Enable the robot in Utility mode",
+        seen(can_move, ENABLE, measured=lambda: "enabled"),
+        "It goes on by itself once the robot is enabled.",
+    )
     checklist.run(
         "spin",
         "Spin to 2000 rpm",
         flywheel.spin_at(2000),
-        "Hands clear. Hold A until it asks about the graph. Letting go stops it.",
+        "Hands clear. Hold A, watch the graph settle, then let go to stop it and answer.",
         button=a,
         check=within(flywheel.rpm, 2000, tolerance=50, for_s=1.0, unit="rpm"),
-        limit_s=10.0,
+        limit_s=15.0,
         ask="Did the graph settle at 2000 rpm without swinging?",
         widgets=[
             graph(f"{readings}/spin", title="Speed", unit="rpm", size=(4, 2)),
@@ -295,7 +307,11 @@ def flywheel_checklist(flywheel: SampleFlywheel) -> Checklist:
 
 
 def sample_checklist(
-    sensors: SampleSensors, flywheel: SampleFlywheel, connected: Callable[[], bool], enabled: Callable[[], bool]
+    sensors: SampleSensors,
+    flywheel: SampleFlywheel,
+    connected: Callable[[], bool],
+    enabled: Callable[[], bool],
+    can_move: Callable[[], bool],
 ) -> Checklist:
     """The list to start: a check after a match, with three subsystems' lists in it.
 
@@ -304,6 +320,7 @@ def sample_checklist(
         flywheel: The flywheel to spin.
         connected: Reads whether the Driver Station is connected.
         enabled: Reads whether the robot is enabled.
+        can_move: Reads whether it's enabled in Utility mode, for the motors.
     """
     feeder = Checklist(
         "sample-feeder",
@@ -390,7 +407,7 @@ def sample_checklist(
     )
     after_match.sublist(feeder)
     after_match.sublist(intake)
-    after_match.sublist(flywheel_checklist(flywheel))
+    after_match.sublist(flywheel_checklist(flywheel, can_move))
     after_match.watch(
         "disable",
         "Disable the robot",
@@ -460,7 +477,13 @@ class SampleCheckout:
         # A normal button, as most teams bind them: it works in every mode.
         pad = wpilib.Gamepad(0)
         Trigger(pad.get_face_right_button).while_true(self.flywheel.spin_at(1000))
-        self.list = sample_checklist(self.sensors, self.flywheel, lambda: self._connected, lambda: self._was_enabled)
+        self.list = sample_checklist(
+            self.sensors,
+            self.flywheel,
+            lambda: self._connected,
+            lambda: self._was_enabled,
+            wpilib.RobotState.is_utility_enabled,
+        )
         self.checkout = Checkout(folder)
         self.checkout.add(self.list)
         self.page = sample_page()

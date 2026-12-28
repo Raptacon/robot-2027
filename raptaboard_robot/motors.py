@@ -19,22 +19,36 @@ import commands2
 import wpilib
 
 from raptaboard_robot.checklists import ChecklistError, Moves, Step
+from raptaboard_robot.controls import ControllerButton
 from raptaboard_robot.run import Hands
 
 LOOPS_WITHOUT_WORD = 3
 """If :class:`Checkout` stops being called, the motors stop after this many of the scheduler's loops."""
 
 
-def not_safe() -> str:
-    """Why no step may run motors now, for the operator. Empty when one may."""
-    state = wpilib.RobotState
-    if state.is_fms_attached():
+def may_run() -> bool:
+    """Whether motors may be tested now: enabled in Utility mode, away from the field."""
+    return wpilib.RobotState.is_utility_enabled() and not wpilib.RobotState.is_fms_attached()
+
+
+def to_do_first(button: ControllerButton | None = None) -> str:
+    """What the operator has to do before motors can run, one action on each line. Empty when there's nothing.
+
+    Args:
+        button: The step's button, to ask for its controller too.
+    """
+    if wpilib.RobotState.is_fms_attached():
         return "Motors can't be tested on the field: the FMS is connected"
-    if not state.is_utility():
-        return "Pick Utility mode in the Driver Station, then enable the robot"
-    if not state.is_enabled():
-        return "Keep clear, then enable the robot"
-    return ""
+    actions = []
+    if button is not None and not button.connected():
+        actions.append(f"Plug in controller {button.port}")
+    if not wpilib.RobotState.is_utility():
+        actions.append("Pick Utility mode in the Driver Station")
+    if not may_run():
+        actions += ["Check that everyone is clear of the robot", "Click Enable in the Driver Station"]
+    if len(actions) == 1:
+        return actions[0]
+    return "\n".join(f"{number}. {action}" for number, action in enumerate(actions, start=1))
 
 
 class StepOwner(commands2.Command):
@@ -159,18 +173,17 @@ class Motors:
             self.release()
             self._up, self._also = owner, []
         button = step.moves.button
-        plug_in = "" if button.connected() else f"Plug in controller {button.port}"
-        if why := not_safe():
+        first = to_do_first(button)
+        if not may_run():
             self.release()
-            # The controller first: better found before anyone enables the robot.
-            return Hands(blocked=why if wpilib.RobotState.is_fms_attached() else plug_in or why)
+            return Hands(blocked=first)
         lost = owner.lost
         if not owner.is_scheduled():
             owner.schedule()
             if not owner.is_scheduled():
                 return Hands(blocked=self._in_the_way(owner))
-        if plug_in:
-            return Hands(blocked=plug_in)
+        if first:
+            return Hands(blocked=first)
         return Hands(pressed=button.pressed(), stopped=lost, also=tuple(self._also))
 
     @staticmethod

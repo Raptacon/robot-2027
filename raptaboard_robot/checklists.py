@@ -24,7 +24,7 @@ Example:
 
 import re
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from raptaboard_robot.catalog import PageError
@@ -60,6 +60,12 @@ READINGS = "/Checkout/Readings"
 MOST_CELLS = 24
 """The most grid cells a step's widgets can take, across or down."""
 
+GRAPH_S = 30.0
+"""The seconds a step's graph shows unless it has its own ``time_displayed``: this, or 15 s past the step's limit."""
+
+GRAPH_KEPT_S = 300.0
+"""The seconds a step's graph keeps to look back through while paused, unless it has its own ``history_kept``."""
+
 
 class ChecklistError(ValueError):
     """A mistake in a checklist, with what to change."""
@@ -68,6 +74,15 @@ class ChecklistError(ValueError):
 def _check_id(what: str, id: str) -> None:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", id):
         raise ChecklistError(f"{what} id {id!r} can only have small letters, digits and '-' (64 at most).")
+
+
+def _for_a_step(widget: Widget, limit_s: float) -> Widget:
+    """A step's graph with enough time on it to review the step; any other widget as it is."""
+    if not isinstance(widget, Widget) or widget.kind != "Graph":
+        return widget
+    # The step at its longest, and time to answer after it. One that picks less than the step's limit gets the limit.
+    shown = max(widget.settings.get("time_displayed") or max(GRAPH_S, limit_s + 15.0), limit_s)
+    return replace(widget, settings={"history_kept": GRAPH_KEPT_S, **widget.settings, "time_displayed": shown})
 
 
 def _reading_widget(reading: Reading, topic: str) -> Widget:
@@ -203,13 +218,16 @@ class Checklist:
         return reasons
 
     @staticmethod
-    def _placed(where: str, widgets: Iterable[Widget]) -> list[dict[str, Any]]:
-        """The step's widgets as a layout file has them, placed as on a page."""
+    def _placed(where: str, widgets: Iterable[Widget], limit_s: float) -> list[dict[str, Any]]:
+        """The step's widgets as a layout file has them, placed as on a page.
+
+        A graph never shows less than the step's time limit, so there's all of it to go over at the end.
+        """
         if isinstance(widgets, Widget):
             raise ChecklistError(f"{where}: widgets is a list, such as [light(...)].")
         page = Page("step", "Widgets")
         try:
-            page.row(*widgets)
+            page.row(*(_for_a_step(widget, limit_s) for widget in widgets))
         except PageError as error:
             raise ChecklistError(f"{where}: {error}") from error
         for widget, at in page.placed:
@@ -247,7 +265,7 @@ class Checklist:
             if wrong := [topic for topic in topics if not topic.startswith("/")]:
                 raise ChecklistError(f"{where}: live topic {wrong[0]!r} has to start with '/'.")
             shown["live"] = topics
-        if placed := self._placed(where, widgets):
+        if placed := self._placed(where, widgets, (settings or {}).get("limit_s", 0.0)):
             shown["widgets"] = placed
         if page is not None:
             shown["page"] = page.id
@@ -393,6 +411,9 @@ class Checklist:
         FMS, and stop when the button is let go, the check has decided, or the
         time is up. **Ending the command must stop the motors.**
 
+        With an ``ask``, they run on after the check has passed, for as long as
+        the button is held, so there's time to look. Letting go brings the answers.
+
         While the step is up it owns the command's subsystems: their default
         commands and normal buttons do nothing. Other subsystems' buttons still
         work, so add those to ``also_own`` or let their buttons work only in Teleop.
@@ -404,7 +425,8 @@ class Checklist:
                 with its subsystem as a requirement, as usual.
             text: The full instructions.
             button: The button to hold, from :func:`~raptaboard_robot.controls.controller_button`.
-            limit_s: The most seconds it may run at a time. With a check, running out fails the step.
+            limit_s: The most seconds it may run at a time. Running out before the check has passed
+                fails the step. With an ``ask``, leave time to look as well.
             check: How the robot decides, looking only while the motors run. Left out, the
                 operator decides once they've let go, so it needs ``ask``.
             toggle: One press turns the motors on and the next off, for when a person can't hold
@@ -413,7 +435,8 @@ class Checklist:
                 drivetrain, so the sticks don't drive.
             idle: Runs while the button isn't held. An arm needs one that holds it up, as its
                 default command is off.
-            ask: A question for the operator, once the motors have stopped.
+            ask: A question for the operator. It shows while they hold the button, so they know what to
+                look at, and is answered once they've let go.
             verdict: As for :meth:`watch`.
             acknowledge: As for :meth:`watch`.
             live: Topics to show beside it.

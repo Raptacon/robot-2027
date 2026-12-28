@@ -539,9 +539,9 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
     hands = SimHands(sensors)
     hands.periodic(None, now)
     assert sensors.note_seen() and not sensors.lower_blocked(), "only the stuck sensor reads wrong before its step"
-    connected, enabled = False, True
+    connected, enabled = False, False
     flywheel = SampleFlywheel()
-    checklist = sample_checklist(sensors, flywheel, lambda: connected, lambda: enabled)
+    checklist = sample_checklist(sensors, flywheel, lambda: connected, lambda: enabled, lambda: enabled)
     run = Run(checklist, number=1, by="Sam", now=now)
     pressed = False
     entered = {"resting": 12.7, "battery": 12, "remember": "New bumper"}
@@ -559,11 +559,11 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
             run.answer(request | {"action": "enter", "value": entered[step.id]}, now=now)
         elif run.phase == "judging" or step.kind == "confirm":
             run.answer(request | {"action": "pass"}, now=now)
-        elif step.id in ("connect", "disable"):
+        elif step.id in ("connect", "enable", "disable"):
             # They wait for the Driver Station, and nobody has to say so.
             run.update(now + 1.0)
             assert run.place.step is step
-            connected, enabled = True, step.id != "disable"
+            connected, enabled = True, step.id == "enable"
             now += 1.0
         now += 0.02
         hands.periodic(run, now)
@@ -690,7 +690,7 @@ def test_a_low_battery_fails_the_powered_on_step(free_inputs):
     from sample_checklists import SampleFlywheel, SampleSensors, sample_checklist
     from wpilib.simulation import SystemcoreSim
 
-    checklist = sample_checklist(SampleSensors(), SampleFlywheel(), lambda: True, lambda: False)
+    checklist = sample_checklist(SampleSensors(), SampleFlywheel(), lambda: True, lambda: False, lambda: False)
     run = Run(checklist, number=1, now=0.0)
     while run.place.step.id != "powered":
         run._go_on(0.0)

@@ -24,6 +24,9 @@ from raptaboard_robot.run import Run
 
 HOLD = "Hold A on controller 0 to start"
 KEEP = "Keep holding A on controller 0"
+CLEAR = "Check that everyone is clear of the robot"
+ENABLE = "Click Enable in the Driver Station"
+UTILITY = "Pick Utility mode in the Driver Station"
 
 
 class Mechanism(commands2.Subsystem):
@@ -166,8 +169,13 @@ class TestHolding:
         assert robot.flywheel.output == "test"
         robot.rpm = 2010.0
         robot.wait(1.2)
-        # Still held, but the motors stop before anyone is asked.
-        assert robot.at[0] == "judging"
+        # The robot is content, and it runs on for the operator to look.
+        look = f"The robot saw 2010 rpm for 1.0 s. {KEEP} and look:\nDid the graph settle?\nLet go to answer"
+        assert robot.at == ("running", look)
+        robot.wait(2)
+        assert robot.flywheel.output == "test"
+        robot.hold(False)
+        assert robot.at == ("judging", "2010 rpm for 1.0 s")
         assert robot.flywheel.output == "stopped"
         robot.tap("pass")
         result = robot.checkout.run.results[0]
@@ -175,6 +183,29 @@ class TestHolding:
         assert robot.at[0] == "waiting"
         robot.loops()
         assert robot.flywheel.output == "default"  # Given back.
+
+    @pytest.mark.parametrize("end", ["time", "disable"])
+    def test_other_ways_to_stop_looking_ask_too(self, make, end):
+        robot = make(ask="Did the graph settle?", limit_s=3.0)
+        robot.begin()
+        robot.rpm = 2000.0
+        robot.hold()
+        robot.wait(1.2)
+        assert robot.at[0] == "running"
+        if end == "time":
+            robot.wait(2)
+        else:
+            robot.mode(enabled=False)
+        assert robot.at == ("judging", "2000 rpm for 1.0 s")
+        assert robot.flywheel.output != "test"
+
+    def test_the_robots_no_stops_it_and_nobody_is_asked(self, make):
+        robot = make(ask="Did the graph settle?", limit_s=2.0)
+        robot.begin()
+        robot.hold()
+        robot.wait(2.1)
+        assert robot.at[0] == "failed"
+        assert robot.flywheel.output == "stopped"
 
     def test_letting_go_stops_it_in_two_loops_and_the_check_starts_over(self, make):
         robot = make()
@@ -229,7 +260,7 @@ class TestHolding:
         robot.begin()
         robot.hold()
         robot.wait(1)
-        assert robot.at == ("running", KEEP)
+        assert robot.at == ("running", f"{KEEP} and look:\nDid it turn the right way?\nLet go to answer")
         robot.hold(False)
         assert robot.at[0] == "judging"
         robot.tap("fail")
@@ -294,8 +325,11 @@ class TestSafety:
     @pytest.mark.parametrize(
         ("mode", "says"),
         [
-            ({"enabled": False}, "Keep clear, then enable the robot"),
-            ({"mode": hal.RobotMode.TELEOPERATED}, "Pick Utility mode in the Driver Station, then enable the robot"),
+            ({"enabled": False}, f"1. {CLEAR}\n2. {ENABLE}"),
+            (
+                {"mode": hal.RobotMode.TELEOPERATED},
+                f"1. {UTILITY}\n2. {CLEAR}\n3. {ENABLE}",
+            ),
             ({"fms": True}, "Motors can't be tested on the field: the FMS is connected"),
         ],
     )
@@ -325,7 +359,10 @@ class TestSafety:
         robot = make(plugged_in=False)
         robot.mode(enabled=False)
         robot.tap("begin", list="flywheel", run=1)
-        assert robot.at == ("blocked", "Plug in controller 0")
+        assert robot.at == ("blocked", f"1. Plug in controller 0\n2. {CLEAR}\n3. {ENABLE}")
+        robot.mode(hal.RobotMode.TELEOPERATED, enabled=False)
+        everything = f"1. Plug in controller 0\n2. {UTILITY}\n3. {CLEAR}\n4. {ENABLE}"
+        assert robot.at == ("blocked", everything)
 
     def test_it_stops_if_the_checkout_isnt_called_any_more(self, make):
         robot = make()
