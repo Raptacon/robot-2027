@@ -290,7 +290,7 @@ class Run:
         elif hands.pressed and not self._was_pressed:
             self._on = not self._on
         self._was_pressed = hands.pressed
-        also = f". {', '.join(hands.also)} also started: is its button only for Teleop?" if hands.also else ""
+        also = f". Also started: {', '.join(hands.also)}" if hands.also else ""
 
         if self._on and self.phase != "running":
             self.phase, self._ran_from, self._why_stopped = "running", now, ""

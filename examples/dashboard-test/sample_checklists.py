@@ -28,7 +28,8 @@ The flywheel's steps run a motor, a simulated one (:class:`SampleFlywheel`), so 
 controller 0 and the robot enabled in Utility mode. With no controller, drag "Keyboard 0" onto
 Joystick 0 in the sim's window: A is then the Z key and B the X key. The pretend hands don't hold the
 button, as holding it is what there is to try. B is a normal button, which spins the same
-flywheel at 1000 rpm in any mode: during these steps it does nothing.
+flywheel at 1000 rpm in any mode: during these steps it does nothing. "Also started: IntakeRun" is
+right too: that command of ``dashboard_test_topics.py`` starts by itself every 4 s, and isn't the flywheel's.
 
 The intake's wheel step has a page of its own (:func:`intake_page`), which its
 "Open page" button shows. Turn on ``/DashTest/ShowPage`` to have the robot open the

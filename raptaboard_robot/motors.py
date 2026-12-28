@@ -221,4 +221,7 @@ class Motors:
             return
         if command.get_name() not in self._also:
             self._also.append(command.get_name())
-            logging.warning("Checkout: %s also started while a step ran motors", command.get_name())
+            logging.warning(
+                "Checkout: %s also started while a step ran motors. If a button did that, make it work only in Teleop",
+                command.get_name(),
+            )

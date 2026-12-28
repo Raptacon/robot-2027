@@ -407,9 +407,9 @@ class TestOwning:
         robot.begin()
         robot.hold()
         robot.wait(0.1)
-        assert "Snap to 0 also started: is its button only for Teleop?" in robot.at[1]
+        assert "Also started: Snap to 0" in robot.at[1]
         robot.hold(False)
-        assert "Snap to 0 also started" in robot.at[1]  # Still there to read once the hand is free.
+        assert "Also started: Snap to 0" in robot.at[1]  # Still there to read once the hand is free.
 
     def test_a_command_that_ends_by_itself_isnt_repeated(self, make):
         starts = []
