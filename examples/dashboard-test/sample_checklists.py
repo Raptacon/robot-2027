@@ -35,6 +35,9 @@ The intake's wheel step has a page of its own (:func:`intake_page`), which its
 "Open page" button shows. Turn on ``/DashTest/ShowPage`` to have the robot open the
 other one, :func:`sample_page`.
 
+The page "Sample flywheel" (:func:`flywheel_page`) runs the same flywheel from the controller while it's
+the page open in raptaboard, at the speed set on its slider: hold A, or press X (the C key) for on and off.
+
 Nothing here moves a real robot.
 """
 
@@ -45,6 +48,7 @@ from pathlib import Path
 
 import commands2
 import ntcore
+import telemetry
 import tunables
 import wpilib
 from commands2.button import Trigger
@@ -59,12 +63,15 @@ from raptaboard_robot import (  # noqa: E402
     beam_break,
     choices,
     controller_button,
+    gauge,
     graph,
+    line,
     moved,
     number,
     pressed,
     seen,
     slider,
+    step,
     switch,
     text,
     toggle_button,
@@ -77,6 +84,9 @@ from raptaboard_robot.run import Run  # noqa: E402
 
 SHOW_PAGE = "/DashTest/ShowPage"
 """Turn this on and the robot opens the sample page, then turns it off again."""
+
+FLYWHEEL = "DashTest/Flywheel"
+"""The flywheel's speed is under ``/Telemetry/`` with this name, and the speed to spin at under ``/Tunables/``."""
 
 PRETEND_HANDS = "DashTest/PretendHands"
 """A chooser under ``/Tunables/``. On, as it starts, a script sets the simulated inputs. Off, they're yours.
@@ -146,6 +156,8 @@ class SampleFlywheel(commands2.Subsystem):
         self.set_name("Flywheel")
         self.volts = 0.0
         self._rpm = 0.0
+        self.setpoint = tunables.add_double(f"{FLYWHEEL}/setpoint", 2000.0)
+        """How fast :meth:`follow_setpoint` spins (rpm), set on a dashboard."""
 
     def rpm(self) -> float:
         """How fast it spins (rpm)."""
@@ -154,6 +166,7 @@ class SampleFlywheel(commands2.Subsystem):
     def periodic(self) -> None:
         """Turn the made-up motor for one 20 ms loop."""
         self._rpm += (self.volts * self.RPM_PER_VOLT - self._rpm) * 0.02 / self.CATCH_UP_S
+        telemetry.log_unit(f"{FLYWHEEL}/speed", self._rpm, "rpm")
 
     def spin_at(self, rpm: float) -> commands2.Command:
         """Spin until the command ends, which stops the motor.
@@ -161,14 +174,21 @@ class SampleFlywheel(commands2.Subsystem):
         Args:
             rpm: How fast.
         """
+        return self._spin(lambda: rpm).with_name(f"Flywheel at {rpm:g} rpm")
 
+    def follow_setpoint(self) -> commands2.Command:
+        """Spin at the dashboard's setpoint, also as it changes, until the command ends."""
+        # A dashboard can send any number: what's safe is decided here.
+        return self._spin(lambda: min(max(0.0, self.setpoint.get()), 6000.0)).with_name("Flywheel at the setpoint")
+
+    def _spin(self, rpm: Callable[[], float]) -> commands2.Command:
         def spin() -> None:
-            self.volts = rpm / self.RPM_PER_VOLT
+            self.volts = rpm() / self.RPM_PER_VOLT
 
         def stop() -> None:
             self.volts = 0.0
 
-        return self.run_end(spin, stop).with_name(f"Flywheel at {rpm:g} rpm")
+        return self.run_end(spin, stop)
 
 
 # What the person at the robot does, from the time since the step started (s) and which try it is, from 1.
@@ -237,15 +257,15 @@ class SimHands:
             at = (run.number, run.place.step.id, run.tries)
         if at != self._at:
             self._at, self._began = at, now
-        for step, (act, write) in self._acts.items():
-            if at is not None and at[1] == step:
+        for name, (act, write) in self._acts.items():
+            if at is not None and at[1] == name:
                 value = act(now - self._began, at[2])
             else:
                 # Between tries it's ready for the next one: a stuck sensor reads wrong before its step too.
-                done = 0 if run is None else sum(result["step"] == step for result in run.results)
+                done = 0 if run is None else sum(result["step"] == name for result in run.results)
                 value = act(0.0, done + 1)
-            if self._was.get(step) != value:
-                self._was[step] = value
+            if self._was.get(name) != value:
+                self._was[name] = value
                 write(value)
 
     def let_go(self) -> None:
@@ -455,6 +475,33 @@ def sample_page() -> Page:
     return page
 
 
+def flywheel_page(flywheel: SampleFlywheel) -> Page:
+    """A page that runs the flywheel from controller 0 while it's open.
+
+    Args:
+        flywheel: What to spin.
+    """
+    speed, setpoint = f"/Telemetry/{FLYWHEEL}/speed", f"/Tunables/{FLYWHEEL}/setpoint"
+    page = Page("sample-flywheel", "Sample flywheel")
+    page.row(
+        graph(speed, line(setpoint, "Setpoint"), title="Speed", size=(6, 3), time_displayed=30.0),
+        gauge(speed, 0, 6000, title="Now", size=(3, 3)),
+    )
+    page.row(slider(setpoint, 0, 6000, title="Setpoint (rpm)", size=(9, 1)))
+    page.deck(choices(setpoint, {"Off": 0, "2000": 2000, "4000": 4000}), step(setpoint, 100, 0, 6000))
+    page.control(
+        "Spin at the setpoint", flywheel.follow_setpoint(), button=controller_button(0, "face_down"), limit_s=60.0
+    )
+    page.control(
+        "Keep it spinning",
+        flywheel.follow_setpoint(),
+        button=controller_button(0, "face_left"),
+        limit_s=120.0,
+        toggle=True,
+    )
+    return page
+
+
 class SampleCheckout:
     """Puts the sample list on the dashboard, and suggests it each time the robot is disabled after being enabled.
 
@@ -488,6 +535,8 @@ class SampleCheckout:
         self.checkout.add(self.list)
         self.page = sample_page()
         self.page.publish()
+        self.flywheel_page = flywheel_page(self.flywheel)
+        self.flywheel_page.publish()
         self._show_page = ntcore.NetworkTableInstance.get_default().get_boolean_topic(SHOW_PAGE).get_entry(False)
         self._show_page.set(False)
 

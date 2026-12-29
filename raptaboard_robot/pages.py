@@ -19,12 +19,18 @@ import json
 import re
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import ntcore
 
 from raptaboard_robot.catalog import DECKS, PageError
 from raptaboard_robot.widgets import Widget
+
+if TYPE_CHECKING:
+    from commands2 import Command, Subsystem
+
+    from raptaboard_robot.controls import ControllerButton
+    from raptaboard_robot.page_controls import Controls
 
 CELL = 128.0
 """One grid cell in a layout file, pixels."""
@@ -82,6 +88,7 @@ class Page:
     Attributes:
         placed: Every widget so far and its (column, row).
         decks: The arranged keys for each Stream Deck model.
+        controls: What a controller's buttons run while the page is open, if :meth:`control` added any.
     """
 
     def __init__(self, id: str, title: str) -> None:
@@ -93,6 +100,7 @@ class Page:
         self.title = title
         self.placed: list[Placed] = []
         self.decks: dict[str, list[Placed]] = {}
+        self.controls: Controls | None = None
         self._show: ntcore.StringPublisher | None = None
         self._topic: ntcore.StringPublisher | None = None
         self._format: ntcore.IntegerPublisher | None = None
@@ -170,6 +178,78 @@ class Page:
         """
         self.deck(*keys, models=[model])
 
+    def control(
+        self,
+        title: str,
+        command: "Command",
+        *,
+        button: "ControllerButton",
+        limit_s: float,
+        toggle: bool = False,
+        also_own: "Iterable[Subsystem]" = (),
+    ) -> None:
+        """Let a controller button run motors while this page is open in raptaboard.
+
+        The page shows each button and what it does. Its widgets can set how, such as a
+        slider for the speed, while the button decides whether it runs at all.
+
+        They run only while the robot is enabled in Utility mode with no FMS. They stop when
+        the button is let go, the time is up, or raptaboard shows something else.
+        **Ending the command must stop the motors.**
+
+        While the page is open then, it owns the subsystems of all its controls: their default
+        commands and normal buttons do nothing. One control runs at a time. A checklist's
+        ``run`` step comes first, and the page's controls wait until it's done.
+
+        The robot's command scheduler has to be running, as in a ``TimedCommandRobot``.
+        Nothing else has to be called every loop.
+
+        Args:
+            title: What it does, in a few words, such as ``"Spin at the setpoint"``.
+            command: What to run. Make it for this page only, with its subsystem as a requirement, as usual.
+            button: The button, from :func:`~raptaboard_robot.controls.controller_button`.
+            limit_s: The most seconds it may run at a time (600 at most).
+            toggle: One press turns the motors on and the next off, for when a person can't hold
+                the button. Disabling the robot or leaving the page turns it off as well.
+            also_own: More subsystems to keep the robot's own commands off, such as the
+                drivetrain, so the sticks don't drive.
+
+        Raises:
+            PageError: If something here can't work, or the page is published already.
+
+        Example:
+            .. code-block:: python
+
+                a = controller_button(0, "face_down")
+                page.row(slider("/Tunables/Flywheel/setpoint", 0, 6000), gauge(RPM, 0, 6000))
+                page.control("Spin at the setpoint", shooter.follow_setpoint(), button=a, limit_s=60)
+                page.publish()
+        """
+        self._get_controls().add(title, command, button, limit_s, toggle, tuple(also_own))
+
+    def idle(self, command: "Command") -> None:
+        """Run `command` while the page has its subsystems and no button is held.
+
+        An arm needs one that holds it up, as its default command is off then.
+
+        Args:
+            command: What to run. Make it for this page only.
+
+        Raises:
+            PageError: If the page has one, is published already, or `command` is used elsewhere.
+        """
+        self._get_controls().set_idle(command)
+
+    def _get_controls(self) -> "Controls":
+        if self.published:
+            raise PageError(f"{self.title}: add its controls before publishing it.")
+        if self.controls is None:
+            # Here, not at the top: a team without commands2 can still have pages with no controls.
+            from raptaboard_robot.page_controls import Controls
+
+            self.controls = Controls(self)
+        return self.controls
+
     def tabs(self) -> list[dict[str, Any]]:
         """The page as tabs of a layout file: the page, then one for each Stream Deck model."""
         page = _tab(self.title, [(w, at, w.page_size()) for w, at in self.placed])
@@ -183,7 +263,12 @@ class Page:
     def to_dict(self) -> dict[str, Any]:
         """The page as the dashboard gets it (raptaboard's ``schemas/checkout/page.schema.json``)."""
         tab, *decks = self.tabs()
-        return {"id": self.id, "title": self.title, "tab": tab} | ({"decks": decks} if decks else {})
+        page: dict[str, Any] = {"id": self.id, "title": self.title, "tab": tab}
+        if decks:
+            page["decks"] = decks
+        if self.controls is not None and self.controls.all:
+            page["controls"] = [control.to_dict() for control in self.controls.all]
+        return page
 
     @property
     def published(self) -> bool:
@@ -217,6 +302,8 @@ class Page:
             self._format.set(FORMAT)
             self._topic = nt.get_string_topic(f"/Checkout/Pages/{self.id}").publish_ex("json", {})
             _published.append(self)
+            if self.controls is not None:
+                self.controls.start(nt)
         self._topic.set(json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False))
 
     def show(self, instance: ntcore.NetworkTableInstance | None = None) -> None:

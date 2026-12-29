@@ -1,5 +1,5 @@
 """
-The controller button a person holds to let a checklist step run motors.
+The controller button a person holds to let a checklist step, or a page, run motors.
 
 The button goes the way driving does, from the Driver Station to the robot, so
 a dashboard that freezes can't keep a motor running. Any controller works; it
@@ -61,7 +61,7 @@ class ControllerButton:
 
 
 def controller_button(port: int, button: str, *, label: str = "") -> ControllerButton:
-    """A button for :meth:`Checklist.run`.
+    """A button for :meth:`Checklist.run` or :meth:`Page.control`.
 
     Args:
         port: The controller's number in the Driver Station, from 0.

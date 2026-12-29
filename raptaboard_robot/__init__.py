@@ -32,7 +32,8 @@ Some steps ask a person, and some the robot decides by watching its sensors:
     >>> after_match.watch("beam", "Block the feeder's beam", beam_break(lambda: False), ask="Does it show broken?")
 
 A step can also run motors while someone holds a controller button, and nothing else can
-use that subsystem meanwhile (:meth:`Checklist.run`).
+use that subsystem meanwhile (:meth:`Checklist.run`). A page can have such buttons
+too, there while it's the one open in raptaboard (:meth:`Page.control`).
 
 A menu, checkbox or label can also go at the top of raptaboard's window, there
 whatever tab is open (``raptaboard_robot/menus.py``):

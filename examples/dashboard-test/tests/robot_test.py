@@ -630,6 +630,7 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs, tmp_path)
     """With the real scheduler, Driver Station and controller. Tests written by Claude."""
     import commands2
     import hal
+    import ntcore
     import wpilib
     from raptaboard_robot.run import Run
     from sample_checklists import SampleCheckout
@@ -667,6 +668,20 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs, tmp_path)
         pad.set_face_down_button(False)
         loops(2)
         assert sample.flywheel.volts == 0.0
+        # The page's buttons, once the list is over and the page is open.
+        run.stop("enough", 0.0)
+        shown = ntcore.NetworkTableInstance.get_default().get_string_topic("/Checkout/OpenPage").publish()
+        shown.set("sample-flywheel")
+        sample.flywheel.setpoint.set(3000.0)
+        loops(5)
+        pad.set_face_left_button(True)
+        loops(2)
+        pad.set_face_left_button(False)
+        loops(150)
+        assert sample.flywheel.rpm() == pytest.approx(3000, abs=10)
+        shown.set("")
+        loops(2)
+        assert sample.flywheel.volts == 0.0, "another tab is open"
     finally:
         commands2.CommandScheduler.get_instance().cancel_all()
         commands2.CommandScheduler.reset_instance()
