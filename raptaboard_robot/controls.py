@@ -12,6 +12,7 @@ Example:
     'A on controller 0'
 """
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -93,6 +94,35 @@ class ControllerButton:
         """What the dashboard is told about it."""
         shown: dict[str, Any] = {"port": self.port, "button": self.button, "label": self.label}
         return shown | ({"name": self.controller} if self.controller else {})
+
+
+USED_FROM = 0.2
+"""How far a stick is pushed, or a trigger pulled, before it counts as used, of 1."""
+
+
+def in_use(port: int, place: str) -> Callable[[], bool]:
+    """Reads whether a button is down, or a stick or trigger is moved. False with no controller there.
+
+    It only looks. Your own code reads the same controller as usual.
+
+    Args:
+        port: The controller's number in the Driver Station, from 0.
+        place: One of :data:`BUTTONS` or :data:`STICKS`.
+    """
+    if place in BUTTONS:
+        button = controller_button(port, place)
+        used = button.pressed
+        connected = button.connected
+    else:
+        pad = wpilib.Gamepad(port)
+        connected = pad.is_connected
+        used = {
+            "left_stick_move": lambda: math.hypot(pad.get_left_x(), pad.get_left_y()) > USED_FROM,
+            "right_stick_move": lambda: math.hypot(pad.get_right_x(), pad.get_right_y()) > USED_FROM,
+            "left_trigger": lambda: pad.get_left_trigger() > USED_FROM,
+            "right_trigger": lambda: pad.get_right_trigger() > USED_FROM,
+        }[place]
+    return lambda: connected() and used()
 
 
 def controller_button(port: int, button: str, *, label: str = "", name: str = "") -> ControllerButton:

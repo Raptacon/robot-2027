@@ -46,4 +46,5 @@ def test_the_hints_match_the_controller_map():
     hints = characterization_page().hints
     assert len(hints) == 3
     for hint in hints:
+        assert hint["controller"]["port"] == driver.port
         assert driver.bindings[names[hint["controller"]["button"]]] == [f"characterization.{actions[hint['title']]}"]

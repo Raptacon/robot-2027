@@ -510,8 +510,8 @@ def hints_page() -> Page:
     speed = f"/Telemetry/{FLYWHEEL}/speed"
     page = Page("sample-hints", "Sample hints")
     page.row(graph(speed, title="Flywheel", size=(6, 3), time_displayed=30.0), gauge(speed, 0, 6000, size=(3, 3)))
-    page.hint("Flywheel at 1000 rpm", "face_right", controller="driver", how="hold")
-    page.hint("Flywheel at 3000 rpm", "right_trigger", controller="mechanisms")
+    page.hint("Flywheel at 1000 rpm", "face_right", controller="driver", port=0, how="hold")
+    page.hint("Flywheel at 3000 rpm", "right_trigger", controller="mechanisms", port=0)
     return page
 
 

@@ -10,6 +10,9 @@ A button only counts for the page that's open. raptaboard says which that is on
 ``/Checkout/OpenPage``, and the robot decides the rest, and says it on
 ``/Checkout/PageControls``. Holding the button goes through the Driver Station,
 never the dashboard. When raptaboard closes, no page is open and the motors stop.
+
+It also says which of the open page's hints have their button down, so raptaboard can light them.
+That's only reading: it owns nothing and works in any mode.
 """
 
 import json
@@ -81,7 +84,7 @@ class Controls:
         self.owner = Owner(f"Page: {page.title}")
         self._has_idle = False
         # Now, as publishing may happen in a subsystem's periodic, too late for a new subsystem.
-        _motors()
+        page_motors()
 
     def add(
         self,
@@ -123,7 +126,7 @@ class Controls:
 
     def start(self, nt: ntcore.NetworkTableInstance) -> None:
         """The page is published: its buttons count whenever it's open."""
-        _motors().add(self, nt)
+        page_motors().add(self, nt)
 
 
 class PageMotors(commands2.Subsystem):
@@ -133,6 +136,7 @@ class PageMotors(commands2.Subsystem):
         super().__init__()
         self.set_name("PageControls")
         self._pages: list[Controls] = []
+        self._hinted: list[Page] = []
         self._open: ntcore.StringSubscriber | None = None
         self._state: ntcore.StringPublisher | None = None
         self._sent = ""
@@ -147,11 +151,20 @@ class PageMotors(commands2.Subsystem):
 
     def add(self, controls: Controls, nt: ntcore.NetworkTableInstance) -> None:
         """Take in a page that was just published."""
+        self._connect(nt)
+        if controls not in self._pages:
+            self._pages.append(controls)
+
+    def add_hints(self, page: "Page", nt: ntcore.NetworkTableInstance) -> None:
+        """Take in a published page with hints to light."""
+        self._connect(nt)
+        if page not in self._hinted:
+            self._hinted.append(page)
+
+    def _connect(self, nt: ntcore.NetworkTableInstance) -> None:
         if self._open is None:
             self._open = nt.get_string_topic(OPEN_PAGE).subscribe("")
             self._state = nt.get_string_topic(STATE).publish_ex("json", {})
-        if controls not in self._pages:
-            self._pages.append(controls)
 
     def give_way(self) -> None:
         """A checklist's step needs its motors now: stop, and wait until it's done."""
@@ -164,15 +177,18 @@ class PageMotors(commands2.Subsystem):
             return
         # Taken back pages are dropped; publishing one again adds it again.
         self._pages = [controls for controls in self._pages if controls.page.published]
+        self._hinted = [page for page in self._hinted if page.published]
         self._wait = max(0, self._wait - 1)
         now = wpilib.Timer.get_monotonic_timestamp()
-        self._show(self._look(self._find(), now))
-
-    def _find(self) -> Controls | None:
         # Once raptaboard has gone, so has its topic.
-        assert self._open is not None
         open_page = self._open.get() if self._open.get_topic().exists() else ""
-        return next((c for c in reversed(self._pages) if c.all and c.page.id == open_page), None)
+        controls = next((c for c in reversed(self._pages) if c.all and c.page.id == open_page), None)
+        self._show(self._look(controls, now) | self._lit(open_page))
+
+    def _lit(self, open_page: str) -> dict[str, Any]:
+        page = next((page for page in reversed(self._hinted) if page.id == open_page), None)
+        pressed = page.hints_in_use() if page is not None else []
+        return {"page": open_page, "pressed": pressed} if pressed else {}
 
     def _look(self, page: Controls | None, now: float) -> dict[str, Any]:
         """Decide what runs.
@@ -270,7 +286,7 @@ class PageMotors(commands2.Subsystem):
 _made: tuple[commands2.CommandScheduler, PageMotors] | None = None
 
 
-def _motors() -> PageMotors:
+def page_motors() -> PageMotors:
     """The scheduler's one :class:`PageMotors`. A test's new scheduler gets a new one."""
     global _made
     scheduler = commands2.CommandScheduler.get_instance()

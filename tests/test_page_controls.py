@@ -395,6 +395,48 @@ class TestHints:
             robot.loops(2)
             assert robot.drive.output != "normal"
 
+    def test_the_ones_in_use_are_said_only_for_the_open_page(self, make):
+        """In any mode, by the number given, and a stick only once it's really moved."""
+        robot = make()
+        page = Page("mine", "Mine")
+        page.row(label("X"))
+        page.hint("No number", "face_up", controller="driver")
+        page.hint("Lights", "face_up", controller="driver", port=0)
+        page.hint("Drive", "left_stick_move")
+        page.hint("Shoot", "right_trigger")
+        page.hint("Not plugged in", "face_up", controller=1)
+        page.publish(robot.nt)
+        robot.mode(hal.RobotMode.TELEOPERATED)
+
+        def state():
+            robot.loops(2)
+            return json.loads(robot.state.get())
+
+        robot.sim.set_face_up_button(True)
+        assert "pressed" not in state()
+        robot.open("mine")
+        assert state() == {"page": "mine", "pressed": [1]}
+        robot.sim.set_face_up_button(False)
+        robot.sim.set_left_x(0.1)
+        assert state() == {}
+        robot.sim.set_left_x(-0.5)
+        robot.sim.set_right_trigger_axis(0.9)
+        assert state() == {"page": "mine", "pressed": [2, 3]}
+        robot.plug_in(False)
+        assert state() == {}
+        page.withdraw()
+        robot.plug_in()
+        assert state() == {}
+
+    def test_beside_controls_they_count_after_them(self, make):
+        robot = make()
+        robot.page.hint("Lights", "face_up")
+        robot.page.publish(robot.nt)
+        robot.sim.set_face_up_button(True)
+        robot.loops(2)
+        state = json.loads(robot.state.get())
+        assert (state["phase"], state["pressed"]) == ("ready", [2])
+
     def test_mistakes(self):
         page = Page("intake", "Intake")
         for wrong, says in [
@@ -403,6 +445,8 @@ class TestHints:
             ({"how": "wiggle"}, "how is press"),
             ({"controller": 6}, "numbered 0 to 5"),
             ({"controller": " "}, "number or its name"),
+            ({"controller": "driver", "port": 6}, "numbered 0 to 5"),
+            ({"controller": 1, "port": 1}, "the number once"),
         ]:
             with pytest.raises(PageError, match=says):
                 page.hint(**{"title": "X", "button": "face_down"} | wrong)

@@ -17,7 +17,7 @@ Example:
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from commands2 import Command, Subsystem
 
     from raptaboard_robot.controls import ControllerButton
-    from raptaboard_robot.page_controls import Controls
+    from raptaboard_robot.page_controls import Controls, PageMotors
 
 CELL = 128.0
 """One grid cell in a layout file, pixels."""
@@ -78,6 +78,18 @@ def _arrange(keys: list[Widget], columns: int, rows: int) -> list[Placed] | None
     return placed
 
 
+def _hint_lights() -> "PageMotors | None":
+    """What reads the hints' buttons every loop. Without commands2 there is none, and hints are shown unlit.
+
+    Called when a hint is made, as publishing may happen in a subsystem's periodic, too late for a new subsystem.
+    """
+    try:
+        from raptaboard_robot.page_controls import page_motors
+    except ImportError:
+        return None
+    return page_motors()
+
+
 class Page:
     """One tab on the dashboard, with its Stream Deck keys.
 
@@ -105,9 +117,12 @@ class Page:
         self.decks: dict[str, list[Placed]] = {}
         self.controls: Controls | None = None
         self.hints: list[dict[str, Any]] = []
+        self._hint_lights: dict[int, Callable[[], bool]] = {}
+        """Reads whether a hint's button is in use, by the hint's place in ``hints``."""
         self.scale: int | str | None = None
         self._show: ntcore.StringPublisher | None = None
         self._topic: ntcore.StringPublisher | None = None
+        self._nt = ntcore.NetworkTableInstance.get_default()
         self._format: ntcore.IntegerPublisher | None = None
 
     def _place(self, widget: Widget, at: tuple[float, float]) -> None:
@@ -189,6 +204,7 @@ class Page:
         button: str,
         *,
         controller: int | str = 0,
+        port: int | None = None,
         how: str = "",
         label: str = "",
     ) -> None:
@@ -198,11 +214,16 @@ class Page:
         its usual way, and works as it does without the page. Nothing checks that it's bound or that the
         hint is right, so change both together. For a button that this page runs, use :meth:`control`.
 
+        The picture lights up while the button is down, or the stick or trigger is moved, so a person can
+        see they have the right one. That needs the controller's number, and the robot's command
+        scheduler running, as in a ``TimedCommandRobot``. It only reads the controller.
+
         Args:
             title: What it does, in a few words, such as ``"Run the intake"``.
             button: Its place: one of :data:`~raptaboard_robot.controls.BUTTONS`, such as ``"face_down"`` for
                 A on an Xbox controller, or of :data:`~raptaboard_robot.controls.STICKS`.
             controller: Its number in the Driver Station, or what people call it, such as ``"driver"``.
+            port: Its number too, when `controller` is a name. Without it the picture doesn't light up.
             how: What the person does with it. Match how your code binds it (in brackets):
 
                 - ``"press"``: tap it once and something happens once, such as "Next test" or "Zero the
@@ -219,13 +240,13 @@ class Page:
 
         Example:
             >>> page = Page("intake", "Intake")
-            >>> page.hint("Run the intake", "face_right", controller="mechanisms", how="hold")
+            >>> page.hint("Run the intake", "face_right", controller="mechanisms", port=1, how="hold")
             >>> page.hint("Drive", "left_stick_move", controller=0)
             >>> [hint["control"] for hint in page.hints]
             ['hold', 'move']
         """
         # Here, not at the top: pages alone don't need wpilib.
-        from raptaboard_robot.controls import BUTTONS, STICKS, check_port
+        from raptaboard_robot.controls import BUTTONS, STICKS, check_port, in_use
 
         where = f"{self.title}, hint {title!r}"
         places = BUTTONS | STICKS
@@ -241,12 +262,18 @@ class Page:
             if not controller.strip():
                 raise PageError(f"{where}: give the controller's number or its name.")
             which["name"] = controller.strip()
+        elif port is not None:
+            raise PageError(f"{where}: give the number once, as controller or as port.")
         else:
+            port = controller
+        if port is not None:
             try:
-                check_port(controller)
+                check_port(port)
             except ValueError as error:
                 raise PageError(f"{where}: {error}") from error
-            which["port"] = controller
+            which["port"] = port
+            self._hint_lights[len(self.hints)] = in_use(port, button)
+            _hint_lights()
         self.hints.append({"title": title.strip(), "hint": True, "control": how or usual, "controller": which})
 
     def control(
@@ -382,6 +409,9 @@ class Page:
             _published.append(self)
             if self.controls is not None:
                 self.controls.start(nt)
+            self._nt = nt
+        if self._hint_lights and (lights := _hint_lights()) is not None:
+            lights.add_hints(self, self._nt)
         self._topic.set(json.dumps(self.to_dict(), ensure_ascii=False, allow_nan=False))
 
     def show(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
@@ -416,6 +446,11 @@ class Page:
             self._show = nt.get_string_topic("/Elastic/SelectedTab").publish(every)
         # By its topic, as a tab in someone's layout can have the page's title.
         self._show.set(f"/Checkout/Pages/{self.id}")
+
+    def hints_in_use(self) -> list[int]:
+        """The hints whose button is down, or stick or trigger moved, as places in :meth:`to_dict`'s controls."""
+        first = 0 if self.controls is None else len(self.controls.all)
+        return [first + place for place, used in self._hint_lights.items() if used()]
 
     def withdraw(self) -> None:
         """Take the page off the dashboard, such as when its test ends.
