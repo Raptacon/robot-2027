@@ -16,12 +16,12 @@ import wpilib
 from wpilib.simulation import DriverStationSim
 
 from raptaboard_robot import PageError, checkbox, chooser, info, menu_add, menu_remove
-from utils.code_version import CodeVersion, from_deploy, from_git
+from raptaboard_robot.code_version import CodeVersion, from_deploy, from_git
 
 BAR = "/Checkout/Bar/"
 
 
-@pytest.mark.parametrize("name", ["raptaboard_robot.menus", "utils.code_version"])
+@pytest.mark.parametrize("name", ["raptaboard_robot.menus", "raptaboard_robot.code_version"])
 def test_examples_in_docstrings(name):
     result = doctest.testmod(importlib.import_module(name))
     assert result.attempted > 0

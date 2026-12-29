@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 import ntcore
 
+from raptaboard_robot.code_version import code_version
 from raptaboard_robot.checklists import READINGS, Checklist, ChecklistError
 from raptaboard_robot.run import NAME_LENGTH, Refused, Run
 
@@ -53,6 +54,8 @@ class Checkout:
             restart doesn't forget them. None keeps them only until robot code stops.
         instance: The NetworkTables to use. Left out, the robot's.
         clock: Gives the time, seconds.
+        code: Which code the robot has, for the reports. Left out, the git branch and commit it was deployed
+            from (:mod:`raptaboard_robot.code_version`). Empty for none.
 
     Attributes:
         run: The run going on, or the last one, or None.
@@ -64,7 +67,12 @@ class Checkout:
         *,
         instance: ntcore.NetworkTableInstance | None = None,
         clock: Callable[[], float] = time.monotonic,
+        code: str | None = None,
     ) -> None:
+        if code is None:
+            found = code_version()
+            code = found.text if found else ""
+        self._code = {"code": code} if code else {}
         self._nt = instance or ntcore.NetworkTableInstance.get_default()
         self._clock = clock
         self._file = None if folder is None else Path(folder) / "checkout.json"
@@ -114,7 +122,7 @@ class Checkout:
                 page.publish(self._nt)
         self._lists |= new
         for id, each in new.items():
-            self._publish(f"Lists/{id}", each.to_dict())
+            self._publish(f"Lists/{id}", each.to_dict() | self._code)
 
     def _get_motors(self) -> "Motors":
         if self._motors is None:

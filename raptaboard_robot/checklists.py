@@ -50,6 +50,9 @@ SKIP_REASONS = (
 WHEN = ("match", "day", "repair", "any")
 """When a list is for, which groups the dashboard's menu."""
 
+MOST_VERSION = 40
+"""The most letters a list's version can have."""
+
 MAX_LIMIT_S = 600.0
 """The longest time limit a step can have, seconds."""
 
@@ -179,6 +182,8 @@ class Checklist:
         text: Shown before it starts.
         skip_reasons: This list's own reasons to skip a step, offered before :data:`SKIP_REASONS`.
         page: A page that goes with every step that has none of its own.
+        version: Your own name for this version of the list, such as ``"3"`` or ``"2027-01-09"``. Shown before it
+            starts and in its reports. Change it when the steps or limits change. Reports have the code's commit too.
 
     Attributes:
         steps: The steps so far.
@@ -193,14 +198,20 @@ class Checklist:
         text: str = "",
         skip_reasons: Iterable[str] = (),
         page: Page | None = None,
+        version: str = "",
     ) -> None:
         _check_id("Checklist", id)
         if not title.strip():
             raise ChecklistError(f"Checklist {id!r} needs a title.")
         if when not in WHEN:
             raise ChecklistError(f"Checklist {id!r}: when is one of {', '.join(WHEN)}, not {when!r}.")
+        if not isinstance(version, str) or len(version) > MOST_VERSION:
+            raise ChecklistError(
+                f"Checklist {id!r}: version is text of at most {MOST_VERSION} letters, not {version!r}."
+            )
         self.id = id
         self.title = title
+        self.version = version.strip()
         self.when = when
         self.text = text
         self.skip_reasons = self._reasons(id, skip_reasons, SKIP_REASONS)
@@ -585,4 +596,6 @@ class Checklist:
             shown["text"] = self.text
         if self.page is not None:
             shown["page"] = self.page.id
+        if self.version:
+            shown["version"] = self.version
         return shown | {"skip_reasons": list(self.skip_reasons), "steps": [step.shown for step in self.steps]}

@@ -404,6 +404,7 @@ def sample_checklist(
         "sample-after-match",
         "After match (sample)",
         when="match",
+        version="1",
         text="Pretend sensors and a pretend flywheel. Put the robot on blocks anyway, for the habit.",
     )
     after_match.confirm("loose", "Nothing loose or bent", "Walk round the robot. Look at the bumpers, belts and wires.")

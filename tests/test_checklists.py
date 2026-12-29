@@ -28,6 +28,7 @@ from raptaboard_robot import (
 )
 from raptaboard_robot.checklists import SKIP_REASONS
 from raptaboard_robot.checkout import Checkout
+from raptaboard_robot.code_version import code_version
 from raptaboard_robot.run import Refused, Run
 
 
@@ -760,7 +761,7 @@ class Dashboard:
 class TestOnNetworkTables:
     def start(self, nt, folder=None, sends="json"):
         self.now = 0.0
-        checkout = Checkout(folder, instance=nt, clock=lambda: self.now)
+        checkout = Checkout(folder, instance=nt, clock=lambda: self.now, code="main @ 4a40603")
         checkout.add(nested())
         checkout.periodic(enabled=False)
         return Dashboard(nt, checkout, sends)
@@ -770,7 +771,7 @@ class TestOnNetworkTables:
         """raptaboard's requests have the type "json"; another dashboard may send plain strings."""
         dashboard = self.start(nt, sends=sends)
         assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == 1
-        assert dashboard.read("Lists/after") == nested().to_dict()
+        assert dashboard.read("Lists/after") == nested().to_dict() | {"code": "main @ 4a40603"}
         assert dashboard.read("Lists/hood")["title"] == "Hood"
         assert dashboard.read("State") == {"next_run": 1}
         state = dashboard.begin(by=" Sam ")
@@ -782,6 +783,18 @@ class TestOnNetworkTables:
         state = dashboard.tap("end", run=1)
         assert (state["phase"], state["result"], state["next_run"]) == ("finished", "stopped", 2)
         assert dashboard.read("LastRun")["results"] == state["results"]
+
+    def test_which_code_and_version_a_list_is(self, nt):
+        """The commit is found without being asked for; the version is the team's own."""
+        checkout = Checkout(instance=nt)
+        look = Checklist("look", "Look", version=" 3 ")
+        look.confirm("bumpers", "Bumpers")
+        checkout.add(look)
+        shown = json.loads(nt.get_string_topic("/Checkout/Lists/look").subscribe("null").get())
+        found = code_version()
+        assert (shown["version"], shown.get("code")) == ("3", found.text if found else None)
+        with pytest.raises(ChecklistError, match="version is text"):
+            Checklist("look", "Look", version=3)
 
     def test_what_a_check_reads_is_shown_on_its_step(self, nt):
         beam, turns = Sensor(True), Sensor(1.5)
