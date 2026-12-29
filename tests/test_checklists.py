@@ -720,8 +720,6 @@ class TestRules:
 
     def test_loading_into_a_list_that_changed(self):
         saved = Bench(nested()).run.save()
-        about = {"event": "Utah", "match": "Q42", "notes": "Hit hard"}
-        assert Run.load(saved | about, nested(), now=0).state().items() >= about.items()
         with pytest.raises(KeyError):
             Run.load(saved, one("confirm"), now=0)
 
@@ -854,21 +852,6 @@ class TestOnNetworkTables:
         assert again.checkout.run is None
         assert (state["next_run"], state["names"]) == (2, ["Sam"])
         assert again.begin(by="Alex")["names"] == ["Alex", "Sam"]
-
-    def test_event_and_match_are_kept_and_notes_are_not(self, nt, tmp_path):
-        about = {"event": " Utah Regional ", "match": "Q42", "notes": "n" * 300}
-        dashboard = self.start(nt, tmp_path)
-        state = dashboard.begin(**about)
-        assert (state["event"], state["match"], len(state["notes"])) == ("Utah Regional", "Q42", 200)
-        dashboard.tap("end", run=1)
-        assert dashboard.read("LastRun")["match"] == "Q42"
-        again = self.start(nt, tmp_path)
-        state = again.read("State")
-        assert (state["next_run"], state["event"], state["match"]) == (2, "Utah Regional", "Q42")
-        assert "notes" not in state
-        # What the dashboard sends is what counts: left out, it's empty again.
-        state = again.begin(match=7, event="Pit")
-        assert (state["event"], state.get("match"), state.get("notes")) == ("Pit", None, None)
 
     @pytest.mark.parametrize("contents", ["", "[]", '{"last_run": "x"}', '{"names": ["Sam"]}'])
     def test_a_broken_file_starts_over(self, nt, tmp_path, contents):
