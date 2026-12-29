@@ -56,6 +56,7 @@ class Widget:
         size: (columns, rows) in grid cells or Stream Deck keys, or ``None`` for the usual size.
         at: (column, row) of its top left corner, or ``None`` to be placed in order.
         optional: On a Stream Deck, leave it off if the deck is too small.
+        children: A Group's or List Layout's widgets, as a layout file has them. ``None`` for any other widget.
     """
 
     kind: str
@@ -64,6 +65,7 @@ class Widget:
     size: tuple[float, float] | None = None
     at: tuple[float, float] | None = None
     optional: bool = False
+    children: list[dict[str, Any]] | None = None
 
     def page_size(self) -> tuple[float, float]:
         """Its size on a page, (columns, rows) in grid cells."""

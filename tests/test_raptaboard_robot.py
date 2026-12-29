@@ -257,12 +257,25 @@ class TestFiles:
         with pytest.raises(PageError, match="isn't a raptaboard layout file"):
             Page.from_file(tmp_path / "f.json", "x")
 
-    def test_a_group_isnt_silently_lost(self, tmp_path):
-        layout = Layout(Page("a", "A")).to_dict()
-        layout["tabs"][0]["grid_layout"]["layouts"].append({"title": "G"})
+    def test_a_tab_copied_from_raptaboard(self, tmp_path):
+        """With a Group, a scale, smaller cells and one widget partly over another, as "Copy as page" gives."""
+        child = {"title": "rpm", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0, "type": "Text Display"}
+        place = {"x": 64.0, "y": 0.0, "width": 128.0, "height": 192.0}
+        group = {"title": "G", **place, "type": "Group", "properties": {"columns": 2}, "children": [child]}
+        over = {"title": "Over", **place, "x": 96.0, "type": "Label", "properties": {}}
+        grid = {"layouts": [group], "containers": [over]}
+        layout = {"version": 1.0, "grid_size": 64, "tabs": [{"name": "Pit", "scale": 75, "grid_layout": grid}]}
         (tmp_path / "f.json").write_text(json.dumps(layout))
-        with pytest.raises(PageError, match="Group"):
-            Page.from_file(tmp_path / "f.json", "x")
+        page = Page.from_file(tmp_path / "f.json", "pit")
+        tab = page.to_dict()["tab"]
+        assert (page.title, tab["scale"]) == ("Pit", 75)
+        (made,), (label_made,) = tab["grid_layout"]["layouts"], tab["grid_layout"]["containers"]
+        # Pages always have 128-pixel cells; what's inside a Group is measured on its own.
+        assert (made["x"], made["width"], made["height"]) == (128.0, 256.0, 384.0)
+        assert (made["type"], made["properties"], made["children"]) == ("Group", {"columns": 2}, [child])
+        assert label_made["x"] == 192.0 and "children" not in label_made
+        page.row(label("New"))
+        assert places(page)["New"] == (0, 3)
 
     def test_publishing_and_changing_a_page(self):
         nt = ntcore.NetworkTableInstance.create()

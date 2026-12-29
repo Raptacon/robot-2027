@@ -90,6 +90,8 @@ class Page:
         decks: The arranged keys for each Stream Deck model.
         controls: What a controller's buttons run while the page is open, if :meth:`control` added any.
         hints: What the robot's own buttons and sticks do, from :meth:`hint`.
+        scale: How big it's drawn: a percentage such as ``75``, or ``"fit"`` to fill the window. ``None``
+            for the usual size, or smaller if it doesn't fit.
     """
 
     def __init__(self, id: str, title: str) -> None:
@@ -103,6 +105,7 @@ class Page:
         self.decks: dict[str, list[Placed]] = {}
         self.controls: Controls | None = None
         self.hints: list[dict[str, Any]] = []
+        self.scale: int | str | None = None
         self._show: ntcore.StringPublisher | None = None
         self._topic: ntcore.StringPublisher | None = None
         self._format: ntcore.IntegerPublisher | None = None
@@ -324,6 +327,8 @@ class Page:
     def tabs(self) -> list[dict[str, Any]]:
         """The page as tabs of a layout file: the page, then one for each Stream Deck model."""
         page = _tab(self.title, [(w, at, w.page_size()) for w, at in self.placed])
+        if self.scale is not None:
+            page["scale"] = self.scale
         decks = [
             _tab(f"Deck: {self.title} ({model})", [(w, at, w.key_size()) for w, at in keys])
             | {"deck": {"model": model}}
@@ -445,42 +450,55 @@ class Page:
 
     @classmethod
     def from_file(cls, path: str | Path, id: str, tab: str | None = None) -> "Page":
-        """Start a page from a tab arranged by hand in raptaboard and saved.
+        """Start a page from a tab arranged by hand in raptaboard.
 
-        Code can still add rows and keys. The file's Stream Deck tabs aren't read.
+        Right-click the tab in raptaboard (from version 0.8.0), pick **Copy as page**, and paste it into a
+        file in the robot project. A whole saved layout works too.
+
+        Code can still add rows, hints and keys. The file's Stream Deck tabs aren't read.
+
+        Give the path from your own code's folder, as in the example: the robot may run it from another one.
 
         Args:
-            path: The layout file.
+            path: The file.
             id: The page's id.
             tab: The tab's name. It can be left out if the file has only one.
 
         Raises:
             PageError: If the file isn't a layout, or it isn't clear which tab to use.
+
+        Example:
+            .. code-block:: python
+
+                page = Page.from_file(Path(__file__).parent / "pages" / "flywheel.json", "flywheel")
+                page.publish()
         """
         try:
             layout = json.loads(Path(path).read_text(encoding="utf-8"))
-            tabs = {t["name"]: t["grid_layout"] for t in layout["tabs"] if "deck" not in t}
+            tabs = {t["name"]: t for t in layout["tabs"] if "deck" not in t}
             if tab is None and len(tabs) == 1:
                 tab = next(iter(tabs))
             if tab not in tabs:
                 raise PageError(f"{path}: choose a tab with tab=..., one of: {', '.join(tabs)}.")
             page = cls(id, tab)
             cell = layout.get("grid_size", CELL)
-            grid = tabs[tab]
-            if grid.get("layouts"):
-                raise PageError(f"{path}: {tab!r} has a Group or List Layout, which a page can't have yet.")
-            for w in grid["containers"]:
+            page.scale = tabs[tab].get("scale")
+            grid = tabs[tab]["grid_layout"]
+            holders = [(w, w.get("children", [])) for w in grid.get("layouts", [])]
+            for w, children in [*holders, *((w, None) for w in grid["containers"])]:
                 size = (w["width"] / cell, w["height"] / cell)
                 at = (w["x"] / cell, w["y"] / cell)
-                page._place(Widget(w["type"], w["title"], w.get("properties", {}), size), at)
+                made = Widget(w["type"], w["title"], w.get("properties", {}), size, children=children)
+                # Not _place: raptaboard lets people put one partly over another on purpose.
+                page.placed.append((made, at))
         except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as error:
             raise PageError(f"{path} isn't a raptaboard layout file: {error!r}") from error
         return page
 
 
 def _tab(name: str, widgets: list[tuple[Widget, tuple[float, float], tuple[float, float]]]) -> dict[str, Any]:
-    containers = [
-        {
+    def container(w: Widget, at: tuple[float, float], size: tuple[float, float]) -> dict[str, Any]:
+        return {
             "title": w.title,
             "x": at[0] * CELL,
             "y": at[1] * CELL,
@@ -489,9 +507,10 @@ def _tab(name: str, widgets: list[tuple[Widget, tuple[float, float], tuple[float
             "type": w.kind,
             "properties": w.settings,
         }
-        for w, at, size in widgets
-    ]
-    return {"name": name, "grid_layout": {"layouts": [], "containers": containers}}
+
+    layouts = [container(*each) | {"children": each[0].children} for each in widgets if each[0].children is not None]
+    containers = [container(*each) for each in widgets if each[0].children is None]
+    return {"name": name, "grid_layout": {"layouts": layouts, "containers": containers}}
 
 
 class Layout:
