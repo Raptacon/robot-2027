@@ -92,7 +92,7 @@ class Robot:
             DriverStationSim.notify_new_data()
             self.scheduler.run()
             if self.checkout is not None:
-                self.checkout.periodic(enabled=wpilib.RobotState.is_enabled())
+                self.checkout.periodic()
 
     def wait(self, seconds):
         self.loops(round(seconds / 0.02))
@@ -345,14 +345,14 @@ class TestOtherCommands:
         robot.checkout = Checkout(instance=robot.nt)
         robot.checkout.add(steps)
         robot.mode(enabled=False)
-        ask = robot.nt.get_string_topic("/Checkout/Request").publish_ex("json", {}, ntcore.PubSubOptions(send_all=True))
-        ask.set(json.dumps({"id": "1", "action": "begin", "list": "arm", "run": 1}))
+        run = robot.nt.get_string_topic("/Checkout/Run").publish_ex("json", {}, ntcore.PubSubOptions(send_all=True))
+        run.set(json.dumps({"id": "run-1", "turn": 1, "path": ["arm"], "step": "up", "open": True}))
         robot.loops(2)
         robot.mode()
         assert robot.says == ("blocked", "The checklist's step has the motors now")
         robot.a()
         assert robot.arm.output == "step"
-        robot.checkout.run.stop("enough", 0.0)
+        run.set("{}")
         robot.loops(6)
         assert robot.arm.output == "stopped", "the page has it back, and A is still down"
         robot.a(False)

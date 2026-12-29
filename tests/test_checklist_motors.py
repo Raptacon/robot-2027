@@ -20,7 +20,6 @@ from wpilib.simulation import DriverStationSim, GamepadSim
 
 from raptaboard_robot import Checklist, ChecklistError, controller_button, seen, within
 from raptaboard_robot.checkout import Checkout
-from raptaboard_robot.run import Run
 
 HOLD = "Hold A on controller 0 to start"
 KEEP = "Keep holding A on controller 0"
@@ -70,10 +69,9 @@ class Robot:
         self.list.confirm("look", "Nothing loose")
         self.checkout = Checkout(instance=nt, clock=lambda: self.now)
         self.checkout.add(self.list)
-        self.count = 0
-        self.request = nt.get_string_topic("/Checkout/Request").publish_ex(
-            "json", {}, ntcore.PubSubOptions(send_all=True)
-        )
+        self.run = {"id": "run-1", "turn": 0}
+        self.sends = nt.get_string_topic("/Checkout/Run").publish_ex("json", {}, ntcore.PubSubOptions(send_all=True))
+        self.step = nt.get_string_topic("/Checkout/Step").subscribe("{}")
 
     def mode(self, mode=hal.RobotMode.UTILITY, *, enabled=True, fms=False):
         DriverStationSim.set_ds_attached(True)
@@ -88,7 +86,7 @@ class Robot:
             self.now += 0.02
             DriverStationSim.notify_new_data()
             self.scheduler.run()
-            self.checkout.periodic(enabled=wpilib.RobotState.is_enabled())
+            self.checkout.periodic()
 
     def unplug(self):
         self.sim.set_buttons_available(0)
@@ -102,23 +100,40 @@ class Robot:
         getattr(self.sim, f"set_{button}_button")(on)
         self.loops(2)
 
-    def tap(self, action, **more):
-        self.count += 1
-        run = self.checkout.run
-        where = {}
-        if run is not None:
-            where = {"run": run.number, "path": list(run.place.path), "step": run.place.step.id, "try": run.tries}
-        self.request.set(json.dumps({"id": f"tap-{self.count}", "action": action} | where | more))
+    def send(self, **changes):
+        """What raptaboard sends about the run it keeps."""
+        self.run |= changes
+        self.sends.set(json.dumps(self.run))
         self.loops(2)
+
+    def open(self, step="spin", list="flywheel"):
+        """Come to a step, or try it again."""
+        self.send(path=[list], step=step, turn=self.run["turn"] + 1, open=True)
+
+    def close(self):
+        """The step is decided, or the run ended."""
+        self.send(open=False)
 
     def begin(self):
         self.mode(enabled=False)
-        self.tap("begin", list="flywheel", run=1)
+        self.open()
         self.mode()
 
     @property
+    def says(self):
+        return json.loads(self.step.get())
+
+    @property
     def at(self):
-        return self.checkout.run.phase, self.checkout.run.message
+        says = self.says
+        return says.get("phase"), says.get("message", "")
+
+    @property
+    def found(self):
+        """How it went: whether it passed, and what was measured or what's wrong."""
+        says = self.says
+        assert says["phase"] == "done"
+        return says["passed"], says["measured" if says["passed"] else "reason"]
 
 
 @pytest.fixture
@@ -175,12 +190,11 @@ class TestHolding:
         robot.wait(2)
         assert robot.flywheel.output == "test"
         robot.hold(False)
-        assert robot.at == ("judging", "2010 rpm for 1.0 s")
-        assert robot.flywheel.output == "stopped"
-        robot.tap("pass")
-        result = robot.checkout.run.results[0]
-        assert (result["result"], result["robot"], result["operator"]) == ("pass", "pass", "pass")
-        assert robot.at[0] == "waiting"
+        assert robot.found == (True, "2010 rpm for 1.0 s")
+        assert robot.flywheel.output != "test"
+        assert robot.flywheel.output == "stopped"  # Its default command stays off until the step is closed.
+        robot.close()
+        assert robot.says == {}
         robot.loops()
         assert robot.flywheel.output == "default"  # Given back.
 
@@ -196,7 +210,7 @@ class TestHolding:
             robot.wait(2)
         else:
             robot.mode(enabled=False)
-        assert robot.at == ("judging", "2000 rpm for 1.0 s")
+        assert robot.found == (True, "2000 rpm for 1.0 s")
         assert robot.flywheel.output != "test"
 
     def test_the_robots_no_stops_it_and_nobody_is_asked(self, make):
@@ -204,7 +218,7 @@ class TestHolding:
         robot.begin()
         robot.hold()
         robot.wait(2.1)
-        assert robot.at[0] == "failed"
+        assert robot.found == (False, "It has to stay within 50 of 2000")
         assert robot.flywheel.output == "stopped"
 
     def test_letting_go_stops_it_in_two_loops_and_the_check_starts_over(self, make):
@@ -221,17 +235,18 @@ class TestHolding:
         robot.wait(0.8)
         assert robot.at[0] == "running"
         robot.wait(0.4)
-        assert robot.checkout.run.waits_for_next
-        assert robot.checkout.run.results == []
+        assert robot.found == (True, "2000 rpm for 1.0 s")
+        robot.wait(1)
+        assert robot.flywheel.output != "test"  # Still held, and done all the same.
 
     def test_the_time_limit_fails_it_and_a_new_try_needs_a_new_press(self, make):
         robot = make(limit_s=2.0)
         robot.begin()
         robot.hold()
         robot.wait(2.1)
-        assert robot.at[0] == "failed"
-        assert robot.flywheel.output == "stopped"
-        robot.tap("retry")
+        assert robot.found[0] is False
+        assert robot.flywheel.output != "test"
+        robot.open()
         assert robot.at == ("blocked", "Let go of A on controller 0 first")
         assert robot.flywheel.output == "stopped"
         robot.hold(False)
@@ -246,14 +261,26 @@ class TestHolding:
         assert robot.at == ("blocked", "Let go of A on controller 0 first")
         assert robot.flywheel.output != "test"
 
-    @pytest.mark.parametrize("action", ["fail", "end"])
-    def test_an_answer_while_held_stops_it(self, make, action):
+    def test_an_answer_while_held_stops_it(self, make):
+        """The operator said it doesn't work, or ended the run."""
         robot = make()
         robot.begin()
         robot.hold()
-        robot.tap(action)
+        assert robot.flywheel.output == "test"
+        robot.close()
+        assert robot.flywheel.output == "stopped"
         robot.wait(0.2)
-        assert robot.flywheel.output == ("stopped" if action == "fail" else "default")
+        assert robot.flywheel.output == "default"
+
+    def test_raptaboard_closing_stops_it(self, make):
+        """Its topics go with it, also when it crashes or the network is lost."""
+        robot = make()
+        robot.begin()
+        robot.hold()
+        assert robot.flywheel.output == "test"
+        robot.sends.close()
+        robot.loops(2)
+        assert (robot.says, robot.flywheel.output) == ({}, "stopped")
 
     def test_the_operator_alone_decides(self, make):
         robot = make(check=None, ask="Did it turn the right way?")
@@ -262,17 +289,16 @@ class TestHolding:
         robot.wait(1)
         assert robot.at == ("running", f"{KEEP} and look:\nDid it turn the right way?\nLet go to answer")
         robot.hold(False)
-        assert robot.at[0] == "judging"
-        robot.tap("fail")
-        assert robot.checkout.run.results[0]["reason"] == "The operator said no"
+        assert robot.found[0]
+        assert robot.says["measured"].startswith("ran for 1.0")
 
     def test_the_operator_alone_still_has_a_time_limit(self, make):
         robot = make(check=None, ask="Did it turn the right way?", limit_s=1.0)
         robot.begin()
         robot.hold()
         robot.wait(1.2)
-        assert robot.at == ("judging", "ran for 1 s")
-        assert robot.flywheel.output == "stopped"
+        assert robot.found == (True, "ran for 1 s")
+        assert robot.flywheel.output != "test"
 
     def test_a_toggle(self, make):
         robot = make(toggle=True)
@@ -295,8 +321,7 @@ class TestHolding:
         assert robot.at == ("ready", "Press A on controller 0 to start")
         assert robot.flywheel.output == "stopped"
 
-    def test_a_check_that_passes_moves_on_to_the_next_motor_step(self, make):
-        """Neither goes on by itself: the second one waits for the button to be let go."""
+    def test_the_next_motor_step_needs_a_new_press(self, make):
         robot = make(check=seen(lambda: robot.rpm > 0))
         second = Mechanism("Second")
         more = Checklist("two", "Two")
@@ -311,12 +336,14 @@ class TestHolding:
             )
         robot.checkout.add(more)
         robot.mode(enabled=False)
-        robot.tap("begin", list="two", run=1)
+        robot.open("one", "two")
         robot.mode()
         robot.hold()
         robot.rpm = 1.0
         robot.wait(1)
-        assert robot.checkout.run.place.step.id == "two"
+        assert robot.says["passed"]
+        robot.open("two", "two")
+        robot.loops()
         assert robot.at == ("blocked", "Let go of A on controller 0 first")
         assert (robot.flywheel.output, second.output) == ("default", "stopped")
 
@@ -355,10 +382,24 @@ class TestSafety:
         assert robot.at == ("blocked", "Plug in controller 0")
         assert robot.flywheel.output == "stopped"
 
+    @pytest.mark.parametrize("mode", [{"mode": hal.RobotMode.TELEOPERATED}, {"fms": True}, {"enabled": False}])
+    def test_a_step_waiting_for_its_answer_gives_the_robot_back(self, make, mode):
+        """Its subsystems aren't kept from the drivers once it's not in Utility mode any more."""
+        robot = make()
+        robot.begin()
+        robot.rpm = 2000.0
+        robot.hold()
+        robot.wait(1.2)
+        assert (robot.found[0], robot.flywheel.output) == (True, "stopped")
+        robot.mode(**mode)
+        robot.mode(hal.RobotMode.TELEOPERATED)
+        assert robot.flywheel.output == "default"
+        assert robot.found[0]
+
     def test_a_missing_controller_is_said_before_enabling(self, make):
         robot = make(plugged_in=False)
         robot.mode(enabled=False)
-        robot.tap("begin", list="flywheel", run=1)
+        robot.open()
         assert robot.at == ("blocked", f"1. Plug in controller 0\n2. {CLEAR}\n3. {ENABLE}")
         robot.mode(hal.RobotMode.TELEOPERATED, enabled=False)
         everything = f"1. Plug in controller 0\n2. {UTILITY}\n3. {CLEAR}\n4. {ENABLE}"
@@ -388,7 +429,7 @@ class TestOwning:
         robot.hold(False, button="face_right")
         robot.hold(button="face_right")
         assert robot.flywheel.output == "stopped"
-        robot.tap("end")
+        robot.close()
         robot.hold(False, button="face_right")
         robot.hold(button="face_right")
         assert robot.flywheel.output == "normal"
@@ -432,9 +473,7 @@ class TestOwning:
         robot.mode()
         robot.hold(button="face_right")
         assert robot.flywheel.output == "climb"
-        # Begin while disabled would have ended it, so the run is put there.
-        robot.checkout.run = Run(robot.list, number=1, now=robot.now)
-        robot.loops(2)
+        robot.open()
         assert robot.at == ("blocked", "Climb is using the Flywheel: stop it first")
 
     def test_another_command_that_starts_is_pointed_out(self, make):
@@ -458,7 +497,7 @@ class TestOwning:
         more.run("go", "Go", once, button=button, limit_s=5, ask="Did it move?")
         robot.checkout.add(more)
         robot.mode(enabled=False)
-        robot.tap("begin", list="once", run=1)
+        robot.open("go", "once")
         robot.mode()
         robot.hold()
         robot.wait(1)

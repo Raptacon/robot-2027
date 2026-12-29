@@ -22,7 +22,7 @@ import wpilib
 
 from raptaboard_robot.checklists import ChecklistError, Step
 from raptaboard_robot.controls import ControllerButton, on_controller
-from raptaboard_robot.run import Hands
+from raptaboard_robot.open_step import Hands
 
 LOOPS_WITHOUT_WORD = 3
 """If nobody calls :meth:`Owner.move` any more, the motors stop after this many of the scheduler's loops."""
@@ -257,7 +257,7 @@ class Motors:
             step: The ``run`` step that's up.
 
         Returns:
-            What :meth:`Run.update` needs to know.
+            What :meth:`OpenStep.update` needs to know.
         """
         assert step.moves is not None
         owner = self._owners[id(step)]
@@ -282,7 +282,7 @@ class Motors:
         return Hands(pressed=button.pressed(), stopped=lost, also=tuple(self._others.names))
 
     def follow(self, step: Step | None, moving: bool) -> None:
-        """Do what the run decided. Call this every loop, after :meth:`Run.update`.
+        """Do what the run decided. Call this every loop, after :meth:`OpenStep.update`.
 
         Args:
             step: The step that's up, or None.

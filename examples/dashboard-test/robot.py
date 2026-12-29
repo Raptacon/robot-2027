@@ -20,8 +20,6 @@ no drivetrain and no hardware, so it starts anywhere. Raptaboard's
 ``layouts/robot2027_sim.json`` is made for it.
 """
 
-from pathlib import Path
-
 import commands2
 import wpilib
 
@@ -40,7 +38,7 @@ class MyRobot(wpilib.TimedRobot):
         self.topics = DashboardTestTopics()
         self.systemcore = FakeSystemCoreAlerts.serve(self.topics.alerts())
         self.cameras = SimCameras.start(self.topics.fuel_spots)
-        self.checkout = SampleCheckout(Path(__file__).parent / "cache" / "checkout")
+        self.checkout = SampleCheckout()
         self.menus = SampleMenus()
 
     def robot_periodic(self) -> None:

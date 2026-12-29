@@ -48,6 +48,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import commands2
 import ntcore
@@ -83,7 +84,6 @@ from raptaboard_robot import (  # noqa: E402
 )
 from raptaboard_robot.checklists import READINGS  # noqa: E402
 from raptaboard_robot.checkout import Checkout  # noqa: E402
-from raptaboard_robot.run import Run  # noqa: E402
 
 SHOW_PAGE = "/DashTest/ShowPage"
 """Turn this on and the robot opens the sample page, then turns it off again."""
@@ -225,7 +225,7 @@ def turned(seconds: float, tries: int) -> float:
 class SimHands:
     """The person at the robot, in the simulator: sets the inputs that each step waits for.
 
-    It only watches which step the run is at. The lists know nothing about it.
+    It only watches which step the run is at, as raptaboard sends it. The lists know nothing about it.
 
     Args:
         sensors: The sensors to act on.
@@ -245,28 +245,25 @@ class SimHands:
             "wheel": (turned, wheel.set_distance),
         }
         self._was: dict[str, float | bool] = {}
-        self._at: tuple[int, str, int] | None = None
+        self._at: tuple[Any, Any, Any] | None = None
         self._began = 0.0
 
-    def periodic(self, run: Run | None, now: float) -> None:
-        """Set the inputs. Call this every loop, before the run looks at them.
+    def periodic(self, run: dict[str, Any], now: float) -> None:
+        """Set the inputs. Call this every loop, before the step's check looks at them.
 
         Args:
-            run: The run that's going, if any.
+            run: The run that's going (:attr:`Checkout.run`), or empty.
             now: The time (s).
         """
         at = None
-        if run is not None and run.phase in ("waiting", "judging"):
-            at = (run.number, run.place.step.id, run.tries)
+        if run.get("open"):
+            at = (run.get("id"), run.get("turn"), run.get("step"))
         if at != self._at:
             self._at, self._began = at, now
         for name, (act, write) in self._acts.items():
-            if at is not None and at[1] == name:
-                value = act(now - self._began, at[2])
-            else:
-                # Between tries it's ready for the next one: a stuck sensor reads wrong before its step too.
-                done = 0 if run is None else sum(result["step"] == name for result in run.results)
-                value = act(0.0, done + 1)
+            tries = 1 + sum(result["step"] == name for result in run.get("results", []))
+            # Between tries it's ready for the next one: a stuck sensor reads wrong before its step too.
+            value = act(now - self._began if at is not None and at[2] == name else 0.0, tries)
             if self._was.get(name) != value:
                 self._was[name] = value
                 write(value)
@@ -439,14 +436,9 @@ def sample_checklist(
         "Passes by itself, so at once if it already is.",
     )
     after_match.enter("remember", "Anything for the next match?", words=True, skip_reasons=["Nothing to add"])
-    # Last, as robot code keeps the run: powering off to change the battery ends it.
-    after_match.enter(
-        "battery",
-        "Enter battery number",
-        "The one that goes in next. Change it after this step, once the list is done.",
-        low=1,
-        high=99,
-    )
+    after_match.enter("battery", "Enter battery number", "The one that goes in next.", low=1, high=99)
+    # raptaboard keeps the run, so a list can go on, and end, with the robot off.
+    after_match.confirm("swap", "Turn the robot off and change the battery", "The list is still here with it off.")
     return after_match
 
 
@@ -520,11 +512,10 @@ class SampleCheckout:
     """Puts the sample list on the dashboard, and suggests it each time the robot is disabled after being enabled.
 
     Args:
-        folder: Where to keep the last run's number and the names used.
         pretend_hands: Whether the script sets the simulated inputs at first.
     """
 
-    def __init__(self, folder: Path, *, pretend_hands: bool = True) -> None:
+    def __init__(self, *, pretend_hands: bool = True) -> None:
         self._connected = False
         self._was_enabled = False
         self.sensors = SampleSensors()
@@ -548,7 +539,7 @@ class SampleCheckout:
             lambda: self._was_enabled,
             wpilib.RobotState.is_utility_enabled,
         )
-        self.checkout = Checkout(folder)
+        self.checkout = Checkout()
         self.checkout.add(self.list)
         self.page = sample_page()
         self.page.publish()
@@ -560,7 +551,7 @@ class SampleCheckout:
         self._show_page.set(False)
 
     def periodic(self, *, enabled: bool, connected: bool) -> None:
-        """Keep the run going. Call this every loop.
+        """Do the robot's part of the list that's running. Call this every loop.
 
         Args:
             enabled: Whether the robot is enabled.
@@ -577,4 +568,4 @@ class SampleCheckout:
             self._hands.periodic(self.checkout.run, time.monotonic())
         elif self._hands is not None:
             self._hands.let_go()
-        self.checkout.periodic(enabled=enabled)
+        self.checkout.periodic()

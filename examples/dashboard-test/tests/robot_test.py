@@ -530,57 +530,88 @@ def free_inputs():
     gc.collect()
 
 
+def all_steps(checklist):
+    """Every step of a list and of the lists in it, in order, each with its list's id."""
+    for step in checklist.steps:
+        yield from all_steps(step.checklist) if step.kind == "list" else [(checklist.id, step)]
+
+
+class Raptaboard:
+    """Keeps a run and opens its steps on the robot's NetworkTables, as raptaboard does."""
+
+    def __init__(self):
+        import ntcore
+
+        network = ntcore.NetworkTableInstance.get_default()
+        self.run = {"id": "test", "turn": 0, "results": []}
+        self.sends = network.get_string_topic("/Checkout/Run").publish_ex(
+            "json", {}, ntcore.PubSubOptions(send_all=True)
+        )
+        self.says = network.get_string_topic("/Checkout/Step").subscribe("{}")
+
+    def open(self, list, step):
+        self.run |= {"path": [list], "step": step, "turn": self.run["turn"] + 1, "open": True}
+        self.sends.set(json.dumps(self.run))
+
+    def end(self):
+        self.run |= {"open": False, "result": "stopped"}
+        self.sends.set(json.dumps(self.run))
+
+    @property
+    def step(self):
+        return json.loads(self.says.get())
+
+
 def test_the_sample_checklist_can_be_finished(free_inputs):
-    from raptaboard_robot.run import Hands, Run
+    from raptaboard_robot.open_step import Hands, OpenStep
     from sample_checklists import SampleFlywheel, SampleSensors, SimHands, sample_checklist
 
     now = 0.0
     sensors = SampleSensors()
     hands = SimHands(sensors)
-    hands.periodic(None, now)
+    hands.periodic({}, now)
     assert sensors.note_seen() and not sensors.lower_blocked(), "only the stuck sensor reads wrong before its step"
     connected, enabled = False, False
     flywheel = SampleFlywheel()
     checklist = sample_checklist(sensors, flywheel, lambda: connected, lambda: enabled, lambda: enabled)
-    run = Run(checklist, number=1, by="Sam", now=now)
-    pressed = False
-    entered = {"resting": 12.7, "battery": 12, "remember": "New bumper"}
+    run = {"id": "test", "turn": 0, "results": []}
+    steps = list(all_steps(checklist))
+    assert (steps[0][1].kind, steps[-1][1].kind) == ("confirm", "confirm"), "with the robot off, before and after"
     failed = []
-    while run.phase != "finished":
-        assert now < 300.0, f"stuck at {run.place.step.id}: {run.phase} {run.message}"
-        step = run.place.step
-        request = {"run": 1, "path": list(run.place.path), "step": step.id, "try": run.tries}
-        if run.phase == "failed":
+    for _, step in steps:
+        while step.kind in ("watch", "run"):
+            run |= {"turn": run["turn"] + 1, "step": step.id, "open": True}
+            hands.periodic(run, now)
+            doing, pressed = OpenStep(step, now), False
+            if step.id in ("connect", "enable", "disable"):
+                # They wait for the Driver Station, and nobody has to say so.
+                doing.update(now + 1.0)
+                assert doing.found is None
+                connected, enabled = True, step.id == "enable"
+                now += 1.0
+            while doing.found is None:
+                assert now < 300.0, f"stuck at {step.id}: {doing.phase} {doing.message}"
+                now += 0.02
+                hands.periodic(run, now)
+                # A finger on the button: held, or pressed for a loop to turn the toggle on and off.
+                pressed = doing.phase in ("ready", "running") and not (pressed and step.moves.toggle)
+                if step.kind == "run" and "Let go to answer" in doing.message:
+                    pressed = False
+                doing.update(now, answered=doing.phase == "asking", hands=Hands(pressed=pressed))
+                flywheel.volts = 4.0 if doing.moving else 0.0
+                flywheel.periodic()
+            run["open"] = False
+            run["results"].append({"step": step.id, "result": "pass" if doing.found.passed else "fail"})
+            if doing.found.passed:
+                break
             failed.append(step.id)
-            run.answer(request | {"action": "retry"}, now=now)
-        elif step.kind == "list":
-            run.answer(request | {"action": "start"}, now=now)
-        elif step.kind == "enter":
-            run.answer(request | {"action": "enter", "value": entered[step.id]}, now=now)
-        elif run.phase == "judging" or step.kind == "confirm":
-            run.answer(request | {"action": "pass"}, now=now)
-        elif step.id in ("connect", "enable", "disable"):
-            # They wait for the Driver Station, and nobody has to say so.
-            run.update(now + 1.0)
-            assert run.place.step is step
-            connected, enabled = True, step.id == "enable"
-            now += 1.0
-        now += 0.02
-        hands.periodic(run, now)
-        # A finger on the button: held, or pressed for a loop to turn the toggle on and off.
-        pressed = step.kind == "run" and run.phase in ("ready", "running") and not (pressed and step.moves.toggle)
-        run.update(now, Hands(pressed=pressed))
-        flywheel.volts = 4.0 if run.moving else 0.0
-        flywheel.periodic()
-    assert run.state()["result"] == "pass"
     assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
 
 
-def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, tmp_path, request):
+def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, request):
     import ntcore
     import tunables
     import wpilib
-    from raptaboard_robot.run import Run
     from sample_checklists import SampleCheckout
     from wpilib.simulation import DIOSim
 
@@ -588,7 +619,7 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, t
     network = ntcore.NetworkTableInstance.get_default()
     tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
     request.addfinalizer(tunables.TunableRegistry.reset)
-    sample = SampleCheckout(tmp_path)
+    sample = SampleCheckout()
     chooser = "/Tunables/DashTest/PretendHands"
     assert network.get_entry(f"{chooser}/options").get_string_array([]) == ["Off", "On"]
     assert network.get_entry(f"{chooser}/default").get_string("") == "On"
@@ -604,15 +635,15 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, t
         sample.periodic(enabled=False, connected=True)
 
     # At the lower beam's step, where the script would act.
-    sample.checkout.run = run = Run(sample.list, number=1, now=0.0)
-    while run.place.step.id != "lower-beam":
-        run._go_on(0.0) if run.place.step.kind != "list" else run._start_list({}, 0.0)
+    raptaboard = Raptaboard()
+    raptaboard.open("sample-feeder", "lower-beam")
     lower.set_value(False)
     for _ in range(3):
         loop()
         assert sensors.lower_blocked(), "set by hand, and left alone"
         assert light.get(), "the operator sees it, to answer the question"
-    assert run.place.step.shown["widgets"][0]["properties"]["topic"] == light.get_topic().get_name()
+    step = next(step for _, step in all_steps(sample.list) if step.id == "lower-beam")
+    assert step.shown["widgets"][0]["properties"]["topic"] == light.get_topic().get_name()
 
     lower.set_value(True)
     hands.set("On")
@@ -626,13 +657,12 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, t
     assert sensors.lower_blocked()
 
 
-def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs, tmp_path):
+def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs):
     """With the real scheduler, Driver Station and controller. Tests written by Claude."""
     import commands2
     import hal
     import ntcore
     import wpilib
-    from raptaboard_robot.run import Run
     from sample_checklists import SampleCheckout
     from wpilib.simulation import DriverStationSim, GamepadSim
 
@@ -642,7 +672,7 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs, tmp_path)
     pad = GamepadSim(0)
     pad.set_buttons_available(0x7FFF)
     try:
-        sample = SampleCheckout(tmp_path)
+        sample = SampleCheckout()
 
         def loops(count):
             for _ in range(count):
@@ -657,9 +687,8 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs, tmp_path)
         pad.set_face_right_button(True)
         loops(150)
         assert sample.flywheel.rpm() == pytest.approx(1000, abs=5), "the normal button works with no step up"
-        sample.checkout.run = run = Run(sample.list, number=1, now=0.0)
-        while run.place.step.id != "spin":
-            run._go_on(0.0) if run.place.step.id != "sample-flywheel" else run._start_list({}, 0.0)
+        raptaboard = Raptaboard()
+        raptaboard.open("sample-flywheel", "spin")
         loops(150)
         assert sample.flywheel.rpm() < 5, "and not during the step"
         pad.set_face_down_button(True)
@@ -669,7 +698,7 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs, tmp_path)
         loops(2)
         assert sample.flywheel.volts == 0.0
         # The page's buttons, once the list is over and the page is open.
-        run.stop("enough", 0.0)
+        raptaboard.end()
         shown = ntcore.NetworkTableInstance.get_default().get_string_topic("/Checkout/OpenPage").publish()
         shown.set("sample-flywheel")
         sample.flywheel.setpoint.set(3000.0)
@@ -701,37 +730,31 @@ def test_the_sample_pages_topics_are_published():
 
 
 def test_a_low_battery_fails_the_powered_on_step(free_inputs):
-    from raptaboard_robot.run import Run
+    from raptaboard_robot.open_step import OpenStep
     from sample_checklists import SampleFlywheel, SampleSensors, sample_checklist
     from wpilib.simulation import SystemcoreSim
 
     checklist = sample_checklist(SampleSensors(), SampleFlywheel(), lambda: True, lambda: False, lambda: False)
-    run = Run(checklist, number=1, now=0.0)
-    while run.place.step.id != "powered":
-        run._go_on(0.0)
+    powered = next(step for _, step in all_steps(checklist) if step.id == "powered")
     try:
-        SystemcoreSim.set_vin_voltage(11.0)
-        for loop in range(600):
-            run.update(loop * 0.02)
-        assert run.phase == "failed" and run.results[-1]["measured"] == "11 V"
-        SystemcoreSim.set_vin_voltage(12.6)
-        run.answer({"action": "retry", "run": 1, "path": list(run.place.path), "step": "powered", "try": 1}, now=12.0)
-        for loop in range(200):
-            run.update(12.0 + loop * 0.02)
-        assert (run.place.step.id, run.phase) == ("powered", "judging"), "time to look at the voltage"
-        run.answer({"action": "pass", "run": 1, "path": list(run.place.path), "step": "powered", "try": 2}, now=17.0)
-        assert run.place.step.kind == "list", "on to the feeder"
+        for volts, passed in ((11.0, False), (12.6, True)):
+            SystemcoreSim.set_vin_voltage(volts)
+            doing = OpenStep(powered, 0.0)
+            for loop in range(600):
+                doing.update(loop * 0.02)
+            assert doing.found.passed is passed
+            assert doing.found.measured.startswith(f"{volts:g} V")
     finally:
         SystemcoreSim.set_vin_voltage(12.0)
 
 
-def test_the_sample_page_opens_when_a_dashboard_asks(free_inputs, tmp_path):
+def test_the_sample_page_opens_when_a_dashboard_asks(free_inputs):
     """Tests written by Claude."""
     import ntcore
     from sample_checklists import SHOW_PAGE, SampleCheckout
 
     network = ntcore.NetworkTableInstance.get_default()
-    sample = SampleCheckout(tmp_path)
+    sample = SampleCheckout()
     opened = network.get_string_topic("/Elastic/SelectedTab").subscribe("")
     ask = network.get_boolean_topic(SHOW_PAGE).get_entry(False)
     sample.periodic(enabled=False, connected=True)
