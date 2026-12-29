@@ -34,12 +34,10 @@ import ntcore
 from raptaboard_robot.checklists import READINGS, Checklist, ChecklistError, Step
 from raptaboard_robot.code_version import code_version
 from raptaboard_robot.open_step import OpenStep
+from raptaboard_robot.pages import FORMAT
 
 if TYPE_CHECKING:
     from raptaboard_robot.motors import Motors
-
-FORMAT = 2
-"""The version of what's published. raptaboard's ``docs/checklists.md`` describes it."""
 
 NO_SUCH_STEP = "The robot's code doesn't have this step any more. Skip it, or end the checklist and start it again"
 

@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 CELL = 128.0
 """One grid cell in a layout file, pixels."""
 
-FORMAT = 1
+FORMAT = 2
 """The version of what's published under ``/Checkout/``, for dashboards to check."""
 
 _published: list["Page"] = []

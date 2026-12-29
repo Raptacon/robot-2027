@@ -480,6 +480,10 @@ class TestOnNetworkTables:
     def test_a_step(self, nt, sends):
         """raptaboard's run has the type "json"; another dashboard may send plain strings."""
         dashboard = self.start(nt, sends)
+        # Pages and menus publish the version too, and must agree.
+        page = Page("bench", "Bench")
+        page.row(light("/Bench/beam"))
+        page.publish(nt)
         assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == 2
         assert dashboard.read("Lists/after")["code"] == "main @ 4a40603"
         assert dashboard.read("Lists/hood")["title"] == "Hood"

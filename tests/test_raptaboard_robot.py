@@ -38,6 +38,7 @@ from raptaboard_robot import (
     widget,
 )
 from raptaboard_robot.catalog import DECKS
+from raptaboard_robot.pages import FORMAT
 
 RPM = "/Telemetry/Flywheel/rpm"
 SETPOINT = "/Tunables/Flywheel/setpoint"
@@ -287,7 +288,7 @@ class TestFiles:
         topic = nt.get_string_topic("/Checkout/Pages/flywheel")
         shown = topic.subscribe("")
         assert topic.get_type_string() == "json"
-        assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == 1
+        assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == FORMAT
         first = json.loads(shown.get())
         assert (first["id"], first["title"], first["tab"]) == ("flywheel", "Flywheel", page.tabs()[0])
         assert [deck["deck"]["model"] for deck in first["decks"]] == list(page.decks)
