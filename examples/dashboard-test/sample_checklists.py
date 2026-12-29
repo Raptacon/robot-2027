@@ -290,6 +290,7 @@ def flywheel_checklist(flywheel: SampleFlywheel, can_move: Callable[[], bool]) -
         "sample-flywheel",
         "Flywheel",
         when="repair",
+        version="0",
         text="Runs a simulated motor. It needs controller 0, and the robot enabled in Utility mode.",
         skip_reasons=["No controller here"],
     )
@@ -346,6 +347,7 @@ def sample_checklist(
         "sample-feeder",
         "Feeder",
         when="repair",
+        version="0",
         text="Its two beam breaks and the hood's limit switch. Best with two people: one at the robot, one here.",
         skip_reasons=["Feeder is off the robot"],
     )
@@ -372,7 +374,11 @@ def sample_checklist(
     )
 
     intake = Checklist(
-        "sample-intake", "Intake", when="repair", text="Its sensor, wheel and belts. Everything is moved by hand."
+        "sample-intake",
+        "Intake",
+        when="repair",
+        version="0",
+        text="Its sensor, wheel and belts. Everything is moved by hand.",
     )
     intake.watch(
         "note-sensor",
