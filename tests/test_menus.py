@@ -133,8 +133,32 @@ class TestCodeVersion:
         assert from_git(tmp_path).branch == "pit"
         (tmp_path / "robot.py").write_text("b")
         version = from_git(tmp_path)
-        assert version == CodeVersion("pit", version.commit, True)
-        assert version.text == f"pit @ {version.commit[:7]}, changed"
+        assert version == CodeVersion("pit", version.commit, True, version.edits)
+        assert version.text == f"pit @ {version.commit[:7]} (uncommitted code {version.edits})"
+        assert len(version.edits) == 6
+        assert from_git(tmp_path) == version, "nothing new"
+        # Edited again: the same commit, uncommitted both times, but other code.
+        (tmp_path / "robot.py").write_text("c")
+        again = from_git(tmp_path)
+        assert again.commit == version.commit
+        assert again.edits != version.edits
+
+    def test_edits_on_the_robot(self, tmp_path):
+        """There's no git on the robot: the files themselves tell two deploys apart."""
+        data = {"git-hash": "4a4060312345", "git-desc": "4a40603-dirty", "git-branch": "main"}
+        assert from_deploy(data, tmp_path).text == "main @ 4a40603 (uncommitted code)", "no files"
+
+        def deploy(code: str, date: str) -> str:
+            (tmp_path / "config").mkdir(exist_ok=True)
+            (tmp_path / "config" / "arm.py").write_text(code)
+            (tmp_path / "deploy.json").write_text(date)
+            (tmp_path / "arm.pyc").write_text(date)
+            return from_deploy(data, tmp_path).edits
+
+        first = deploy("LIMIT = 1", "Monday")
+        assert deploy("LIMIT = 1", "Tuesday") == first, "deployed again with the same code"
+        assert deploy("LIMIT = 2", "Tuesday") != first
+        assert from_deploy({**data, "git-desc": "4a40603"}, tmp_path).text == "main @ 4a40603"
 
 
 def test_the_robots_own_menus_come_and_go(control, robot):
