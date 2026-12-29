@@ -1,7 +1,8 @@
 """
 Runs the motors of a page's controls (:meth:`Page.control`), and keeps everything else off them.
 
-You don't need this file to make a page. It works by itself once a page with
+You don't need this file to make a page, and using it is a choice: a page can also just say what
+your own buttons do (:meth:`Page.hint`), which runs nothing. It works by itself once a page with
 controls is published and the command scheduler runs: :class:`PageMotors` is a
 subsystem, so the scheduler calls it every loop.
 
@@ -21,7 +22,16 @@ import wpilib
 
 from raptaboard_robot.catalog import PageError
 from raptaboard_robot.controls import ControllerButton
-from raptaboard_robot.motors import LOOPS_WITHOUT_WORD, Others, Owner, before_a_step, in_the_way, may_run, to_do_first
+from raptaboard_robot.motors import (
+    LOOPS_WITHOUT_WORD,
+    Others,
+    Owner,
+    before_a_step,
+    in_the_way,
+    may_run,
+    to_do_first,
+    unplugged,
+)
 
 if TYPE_CHECKING:
     from raptaboard_robot.pages import Page
@@ -48,11 +58,10 @@ class Control:
 
     def to_dict(self) -> dict[str, Any]:
         """What the dashboard is told about it."""
-        button = self.button
         return {
             "title": self.title,
             "control": "toggle" if self.toggle else "hold",
-            "controller": {"port": button.port, "button": button.button, "label": button.label},
+            "controller": self.button.to_dict(),
             "limit_s": self.limit_s,
         }
 
@@ -219,14 +228,14 @@ class PageMotors(commands2.Subsystem):
                 f"Press {running.button.name} to stop" if running.toggle else f"Let go of {running.button.name} to stop"
             )
             return self._state_of("running", f"{running.title}. {does}", also) | {"running": page.all.index(running)}
-        missing = sorted({control.button.port for control in page.all if not control.button.connected()})
-        plug = " and ".join(f"controller {port}" for port in missing)
+        plug = " and ".join(unplugged(control.button for control in page.all))
         held = next((c for c in page.all if c in self._down and c.button.connected()), None)
         if held is not None:
             return self._state_of("blocked", self._why_stopped, f"Let go of {held.button.name} first", also)
-        if all(control.button.port in missing for control in page.all):
+        if not any(control.button.connected() for control in page.all):
             return self._state_of("blocked", self._why_stopped, f"Plug in {plug}")
-        return self._state_of("ready", self._why_stopped, f"Plug in {plug} for the rest" if plug else "", also)
+        says = self._why_stopped or "Ready: the buttons work now"
+        return self._state_of("ready", says, f"Plug in {plug} for the rest" if plug else "", also)
 
     def _blocked(self, why: str) -> dict[str, Any]:
         assert self._up is not None

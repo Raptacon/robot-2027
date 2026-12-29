@@ -23,6 +23,7 @@ from raptaboard_robot.checkout import Checkout
 
 ALL_CLEAR = "Check that everyone is clear of the robot"
 ENABLE = "Click Enable in the Driver Station"
+READY = "Ready: the buttons work now"
 
 
 class Mechanism(commands2.Subsystem):
@@ -137,7 +138,7 @@ def make():
         if ready:
             robot.mode()
             robot.open()
-            assert robot.says == ("ready", "")
+            assert robot.says == ("ready", READY)
         return robot
 
     yield build
@@ -174,7 +175,7 @@ class TestRunning:
         assert json.loads(robot.state.get())["running"] == 0
         robot.a(False)
         assert robot.arm.output == "stopped"
-        assert robot.says == ("ready", "")
+        assert robot.says == ("ready", READY)
 
     def test_a_toggle(self, make):
         robot = make()
@@ -357,6 +358,72 @@ class TestOtherCommands:
         robot.a(False)
         robot.a()
         assert robot.arm.output == "up"
+
+
+class TestHints:
+    def test_what_the_dashboard_gets(self):
+        page = Page("intake", "Intake")
+        page.hint("Run the intake", "face_right", controller="mechanisms", how="hold")
+        page.hint("Drive", "left_stick_move")
+        page.hint("Shoot", "right_trigger", controller=1, label="R2")
+        page.hint("Lights", "face_up")
+        run, drive, shoot, lights = page.to_dict()["controls"]
+        assert run == {
+            "title": "Run the intake",
+            "hint": True,
+            "control": "hold",
+            "controller": {"button": "face_right", "label": "B", "name": "mechanisms"},
+        }
+        assert (drive["control"], drive["controller"]["port"]) == ("move", 0)
+        assert (shoot["control"], shoot["controller"]["label"]) == ("hold", "R2")
+        assert lights["control"] == "press"
+        assert page.controls is None, "nothing here runs or owns anything"
+
+    def test_the_robots_own_button_works_as_ever(self, make):
+        """Beside a control, in any mode, and on a page that's open."""
+        robot = make()
+        Trigger(robot.pad.get_face_up_button).while_true(robot.drive.go("normal"))
+        robot.page.hint("Drive", "face_up")
+        robot.page.publish(robot.nt)
+        assert [c.get("hint", False) for c in robot.page.to_dict()["controls"]] == [False, False, True]
+        for mode in (hal.RobotMode.UTILITY, hal.RobotMode.TELEOPERATED):
+            robot.mode(mode)
+            robot.sim.set_face_up_button(True)
+            robot.loops(2)
+            assert robot.drive.output == "normal"
+            robot.sim.set_face_up_button(False)
+            robot.loops(2)
+            assert robot.drive.output != "normal"
+
+    def test_mistakes(self):
+        page = Page("intake", "Intake")
+        for wrong, says in [
+            ({"title": " "}, "needs a title"),
+            ({"button": "A"}, "no button 'A'"),
+            ({"how": "wiggle"}, "how is press"),
+            ({"controller": 6}, "numbered 0 to 5"),
+            ({"controller": " "}, "number or its name"),
+        ]:
+            with pytest.raises(PageError, match=says):
+                page.hint(**{"title": "X", "button": "face_down"} | wrong)
+        assert page.hints == []
+
+
+def test_a_controller_with_a_name(make):
+    robot = make(ready=False)
+    page = Page("named", "Named")
+    page.row(label("X"))
+    button = controller_button(0, "face_down", name="driver")
+    page.control("Up", robot.arm.go("x"), button=button, limit_s=5)
+    assert page.to_dict()["controls"][0]["controller"]["name"] == "driver"
+    page.publish(robot.nt)
+    robot.mode()
+    robot.open("named")
+    robot.a()
+    assert robot.says == ("running", "Up. Let go of A on the driver controller to stop")
+    robot.plug_in(False)
+    assert robot.says[1] == "Its controller was unplugged. Plug in the driver controller (0)"
+    page.withdraw()
 
 
 class TestMistakes:

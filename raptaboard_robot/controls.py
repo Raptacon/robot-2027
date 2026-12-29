@@ -14,6 +14,7 @@ Example:
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 import wpilib
 
@@ -35,6 +36,33 @@ BUTTONS = {
 }
 """Each button by its place, as WPILib's ``Gamepad`` names it, and what an Xbox controller calls it."""
 
+STICKS = {
+    "left_stick_move": "Left stick",
+    "right_stick_move": "Right stick",
+    "left_trigger": "Left trigger",
+    "right_trigger": "Right trigger",
+}
+"""What else a hint can point at (:meth:`Page.hint`). ``left_stick`` alone is pressing the stick in."""
+
+PORTS = range(6)
+"""The controllers' numbers in the Driver Station."""
+
+
+def on_controller(port: int | None, name: str) -> str:
+    """How people are told which controller: by its name if it has one, else its number.
+
+    Example:
+        >>> on_controller(1, ""), on_controller(1, "mechanisms")
+        ('controller 1', 'the mechanisms controller')
+    """
+    return f"the {name} controller" if name else f"controller {port}"
+
+
+def check_port(port: int) -> None:
+    """Raise a ValueError if there can't be a controller with this number."""
+    if port not in PORTS:
+        raise ValueError(f"Controllers are numbered 0 to {PORTS[-1]}, not {port}.")
+
 
 @dataclass(frozen=True)
 class ControllerButton:
@@ -46,6 +74,7 @@ class ControllerButton:
         label: What's printed on it.
         pressed: Reads whether it's down now.
         connected: Reads whether the controller is plugged in.
+        controller: What people call the controller, such as ``"driver"``. Empty for its number.
     """
 
     port: int
@@ -53,28 +82,36 @@ class ControllerButton:
     label: str
     pressed: Callable[[], bool]
     connected: Callable[[], bool]
+    controller: str = ""
 
     @property
     def name(self) -> str:
         """The button and its controller, for the operator."""
-        return f"{self.label} on controller {self.port}"
+        return f"{self.label} on {on_controller(self.port, self.controller)}"
+
+    def to_dict(self) -> dict[str, Any]:
+        """What the dashboard is told about it."""
+        shown: dict[str, Any] = {"port": self.port, "button": self.button, "label": self.label}
+        return shown | ({"name": self.controller} if self.controller else {})
 
 
-def controller_button(port: int, button: str, *, label: str = "") -> ControllerButton:
+def controller_button(port: int, button: str, *, label: str = "", name: str = "") -> ControllerButton:
     """A button for :meth:`Checklist.run` or :meth:`Page.control`.
 
     Args:
         port: The controller's number in the Driver Station, from 0.
         button: Its place, one of :data:`BUTTONS`: ``"face_down"`` is A on an Xbox controller.
         label: What's printed on it, such as ``"Cross"``. Left out, the Xbox name.
+        name: What people call the controller, such as ``"driver"``. Left out, it's called by its number.
 
     Raises:
         ValueError: If there is no such button or port.
     """
     if button not in BUTTONS:
         raise ValueError(f"There is no button {button!r}. Use one of {', '.join(BUTTONS)}.")
-    if not 0 <= port <= 5:
-        raise ValueError(f"Controllers are numbered 0 to 5, not {port}.")
+    check_port(port)
     pad = wpilib.Gamepad(port)
     which = getattr(wpilib.Gamepad.Button, button.upper())
-    return ControllerButton(port, button, label or BUTTONS[button], lambda: pad.get_button(which), pad.is_connected)
+    return ControllerButton(
+        port, button, label or BUTTONS[button], lambda: pad.get_button(which), pad.is_connected, name.strip()
+    )

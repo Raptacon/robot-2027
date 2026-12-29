@@ -89,6 +89,7 @@ class Page:
         placed: Every widget so far and its (column, row).
         decks: The arranged keys for each Stream Deck model.
         controls: What a controller's buttons run while the page is open, if :meth:`control` added any.
+        hints: What the robot's own buttons and sticks do, from :meth:`hint`.
     """
 
     def __init__(self, id: str, title: str) -> None:
@@ -101,6 +102,7 @@ class Page:
         self.placed: list[Placed] = []
         self.decks: dict[str, list[Placed]] = {}
         self.controls: Controls | None = None
+        self.hints: list[dict[str, Any]] = []
         self._show: ntcore.StringPublisher | None = None
         self._topic: ntcore.StringPublisher | None = None
         self._format: ntcore.IntegerPublisher | None = None
@@ -178,6 +180,65 @@ class Page:
         """
         self.deck(*keys, models=[model])
 
+    def hint(
+        self,
+        title: str,
+        button: str,
+        *,
+        controller: int | str = 0,
+        how: str = "",
+        label: str = "",
+    ) -> None:
+        """Show what one of the robot's own buttons, sticks or triggers does, above the page.
+
+        It's only text and a picture. The button is one your robot code has bound already, in
+        its usual way, and works as it does without the page. Nothing checks that it's bound or that the
+        hint is right, so change both together. For a button that this page runs, use :meth:`control`.
+
+        Args:
+            title: What it does, in a few words, such as ``"Run the intake"``.
+            button: Its place: one of :data:`~raptaboard_robot.controls.BUTTONS`, such as ``"face_down"`` for
+                A on an Xbox controller, or of :data:`~raptaboard_robot.controls.STICKS`.
+            controller: Its number in the Driver Station, or what people call it, such as ``"driver"``.
+            how: ``"press"``, ``"hold"``, ``"toggle"`` (press on, press off) or ``"move"``. Left out, a
+                button is pressed, a trigger held and a stick moved.
+            label: What's printed on it, such as ``"Cross"``. Left out, the Xbox name.
+
+        Raises:
+            PageError: If something here can't be shown.
+
+        Example:
+            >>> page = Page("intake", "Intake")
+            >>> page.hint("Run the intake", "face_right", controller="mechanisms", how="hold")
+            >>> page.hint("Drive", "left_stick_move", controller=0)
+            >>> [hint["control"] for hint in page.hints]
+            ['hold', 'move']
+        """
+        # Here, not at the top: pages alone don't need wpilib.
+        from raptaboard_robot.controls import BUTTONS, STICKS, check_port
+
+        where = f"{self.title}, hint {title!r}"
+        places = BUTTONS | STICKS
+        if not title.strip():
+            raise PageError(f"{self.title}: a hint needs a title.")
+        if button not in places:
+            raise PageError(f"{where}: there is no button {button!r}. Use one of {', '.join(places)}.")
+        usual = "press" if button in BUTTONS else "move" if button.endswith("_move") else "hold"
+        if (how or usual) not in ("press", "hold", "toggle", "move"):
+            raise PageError(f"{where}: how is press, hold, toggle or move, not {how!r}.")
+        which: dict[str, Any] = {"button": button, "label": label.strip() or places[button]}
+        if isinstance(controller, str):
+            if not controller.strip():
+                raise PageError(f"{where}: give the controller's number or its name.")
+            which["name"] = controller.strip()
+        else:
+            try:
+                check_port(controller)
+            except ValueError as error:
+                raise PageError(f"{where}: {error}") from error
+            which["port"] = controller
+        self.hints.append({"title": title.strip(), "hint": True, "control": how or usual, "controller": which})
+
     def control(
         self,
         title: str,
@@ -189,6 +250,9 @@ class Page:
         also_own: "Iterable[Subsystem]" = (),
     ) -> None:
         """Let a controller button run motors while this page is open in raptaboard.
+
+        This is the ready-made way to run motors from a page, for a test with no buttons of its own. To only
+        say what buttons you've bound yourself do, use :meth:`hint`; a page can have both.
 
         The page shows each button and what it does. Its widgets can set how, such as a
         slider for the speed, while the button decides whether it runs at all.
@@ -266,8 +330,10 @@ class Page:
         page: dict[str, Any] = {"id": self.id, "title": self.title, "tab": tab}
         if decks:
             page["decks"] = decks
-        if self.controls is not None and self.controls.all:
-            page["controls"] = [control.to_dict() for control in self.controls.all]
+        # The hints last: the state counts the others from 0.
+        controls = [] if self.controls is None else [control.to_dict() for control in self.controls.all]
+        if controls or self.hints:
+            page["controls"] = [*controls, *self.hints]
         return page
 
     @property

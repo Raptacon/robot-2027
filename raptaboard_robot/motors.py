@@ -21,7 +21,7 @@ import commands2
 import wpilib
 
 from raptaboard_robot.checklists import ChecklistError, Step
-from raptaboard_robot.controls import ControllerButton
+from raptaboard_robot.controls import ControllerButton, on_controller
 from raptaboard_robot.run import Hands
 
 LOOPS_WITHOUT_WORD = 3
@@ -37,6 +37,13 @@ def may_run() -> bool:
     return wpilib.RobotState.is_utility_enabled() and not wpilib.RobotState.is_fms_attached()
 
 
+def unplugged(buttons: Iterable[ControllerButton]) -> list[str]:
+    """The controllers of `buttons` that aren't plugged in, by number, such as ``the driver controller (0)``."""
+    missing = {button.port: button for button in buttons if not button.connected()}
+    names = [(port, on_controller(port, missing[port].controller)) for port in sorted(missing)]
+    return [f"{name} ({port})" if missing[port].controller else name for port, name in names]
+
+
 def to_do_first(*buttons: ControllerButton) -> str:
     """What the operator has to do before motors can run, one action on each line. Empty when there's nothing.
 
@@ -45,8 +52,7 @@ def to_do_first(*buttons: ControllerButton) -> str:
     """
     if wpilib.RobotState.is_fms_attached():
         return "Motors can't be tested on the field: the FMS is connected"
-    missing = sorted({button.port for button in buttons if not button.connected()})
-    actions = [f"Plug in controller {port}" for port in missing]
+    actions = [f"Plug in {controller}" for controller in unplugged(buttons)]
     if not wpilib.RobotState.is_utility():
         actions.append("Pick Utility mode in the Driver Station")
     if not may_run():

@@ -33,7 +33,8 @@ Some steps ask a person, and some the robot decides by watching its sensors:
 
 A step can also run motors while someone holds a controller button, and nothing else can
 use that subsystem meanwhile (:meth:`Checklist.run`). A page can have such buttons
-too, there while it's the one open in raptaboard (:meth:`Page.control`).
+too, there while it's the one open in raptaboard (:meth:`Page.control`), or only say what
+the buttons and sticks you've bound yourself do (:meth:`Page.hint`).
 
 A menu, checkbox or label can also go at the top of raptaboard's window, there
 whatever tab is open (``raptaboard_robot/menus.py``):

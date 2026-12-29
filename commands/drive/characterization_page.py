@@ -54,6 +54,10 @@ def characterization_page() -> Page:
         text(MODE, title="The robot is in", size=(2, 1)),
         label("Hold A to run it. Let go to stop at once", size=(4, 1)),
     )
+    # The buttons of data/inputs/swerve_test_bot.yaml. raptaboard only shows them.
+    page.hint("Run the picked test", "face_down", controller="driver", how="hold")
+    page.hint("Next test", "face_right", controller="driver")
+    page.hint("Previous test", "left_bumper", controller="driver")
     return page
 
 

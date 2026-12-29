@@ -38,6 +38,9 @@ other one, :func:`sample_page`.
 The page "Sample flywheel" (:func:`flywheel_page`) runs the same flywheel from the controller while it's
 the page open in raptaboard, at the speed set on its slider: hold A, or press X (the C key) for on and off.
 
+"Sample hints" (:func:`hints_page`) runs nothing itself. It says what two normal buttons do, which work with
+or without it.
+
 Nothing here moves a real robot.
 """
 
@@ -502,6 +505,16 @@ def flywheel_page(flywheel: SampleFlywheel) -> Page:
     return page
 
 
+def hints_page() -> Page:
+    """A page that only says what the robot's own buttons do. :class:`SampleCheckout` binds them."""
+    speed = f"/Telemetry/{FLYWHEEL}/speed"
+    page = Page("sample-hints", "Sample hints")
+    page.row(graph(speed, title="Flywheel", size=(6, 3), time_displayed=30.0), gauge(speed, 0, 6000, size=(3, 3)))
+    page.hint("Flywheel at 1000 rpm", "face_right", controller="driver", how="hold")
+    page.hint("Flywheel at 3000 rpm", "right_trigger", controller="mechanisms")
+    return page
+
+
 class SampleCheckout:
     """Puts the sample list on the dashboard, and suggests it each time the robot is disabled after being enabled.
 
@@ -521,9 +534,12 @@ class SampleCheckout:
         self._pretend.set_default("On" if pretend_hands else "Off")
         tunables.publish(PRETEND_HANDS, self._pretend)
         self.flywheel = SampleFlywheel()
-        # A normal button, as most teams bind them: it works in every mode.
-        pad = wpilib.Gamepad(0)
-        Trigger(pad.get_face_right_button).while_true(self.flywheel.spin_at(1000))
+        # Normal buttons, as most teams bind them: they work in every mode. hints_page says what they do.
+        driver, mechanisms = wpilib.Gamepad(0), wpilib.Gamepad(1)
+        Trigger(driver.get_face_right_button).while_true(self.flywheel.spin_at(1000))
+        Trigger(lambda: mechanisms.is_connected() and mechanisms.get_right_trigger() > 0.5).while_true(
+            self.flywheel.spin_at(3000)
+        )
         self.list = sample_checklist(
             self.sensors,
             self.flywheel,
@@ -537,6 +553,8 @@ class SampleCheckout:
         self.page.publish()
         self.flywheel_page = flywheel_page(self.flywheel)
         self.flywheel_page.publish()
+        self.hints_page = hints_page()
+        self.hints_page.publish()
         self._show_page = ntcore.NetworkTableInstance.get_default().get_boolean_topic(SHOW_PAGE).get_entry(False)
         self._show_page.set(False)
 

@@ -9,7 +9,8 @@ import importlib
 
 import ntcore
 
-from commands.drive.characterization_page import BLOCKS, CARPET, CHOOSER
+from commands.drive.characterization_page import BLOCKS, CARPET, CHOOSER, characterization_page
+from utils.controller.config_io import load_config
 
 
 def test_examples_in_docstrings():
@@ -34,3 +35,15 @@ def test_every_test_says_where_the_robot_must_be(control, robot):
     for name in robot.characterization.names:
         kind = name.split(":")[0].split(" (")[0]
         assert (kind in BLOCKS) != (kind in CARPET), name
+
+
+def test_the_hints_match_the_controller_map():
+    """The hints are only text, so this keeps them right when a button in the YAML file changes."""
+    controllers = load_config("data/inputs/swerve_test_bot.yaml").controllers.values()
+    driver = next(controller for controller in controllers if controller.name == "Driver")
+    names = {"face_down": "a_button", "face_right": "b_button", "left_bumper": "left_bumper"}
+    actions = {"Run the picked test": "run_test", "Next test": "next_test", "Previous test": "previous_test"}
+    hints = characterization_page().hints
+    assert len(hints) == 3
+    for hint in hints:
+        assert driver.bindings[names[hint["controller"]["button"]]] == [f"characterization.{actions[hint['title']]}"]

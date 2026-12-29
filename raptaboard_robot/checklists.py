@@ -457,7 +457,7 @@ class Checklist:
             raise ChecklistError(f"{where}: its command has no subsystem, so nothing would keep other commands off it.")
         settings, widgets = self._decided(where, id, check, ask, verdict, acknowledge, limit_s, widgets)
         settings["control"] = "toggle" if toggle else "hold"
-        settings["controller"] = {"port": button.port, "button": button.button, "label": button.label}
+        settings["controller"] = button.to_dict()
         self._add(
             id, "run", title, text, live, skip_reasons, settings, check=check, widgets=widgets, page=page, moves=moves
         )
