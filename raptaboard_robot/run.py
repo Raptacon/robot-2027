@@ -30,6 +30,9 @@ from typing import Any
 from raptaboard_robot.checklists import Checklist, Step
 from raptaboard_robot.checks import Ask, Found, Look, Watching
 
+NOTES_LENGTH = 200
+"""The most letters the notes about a run can have."""
+
 NAME_LENGTH = 64
 """The most letters a name can have."""
 
@@ -101,6 +104,9 @@ class Run:
         checklist: The list to go through.
         number: This run's number, one more than the last run's.
         by: Who is doing it. Can be empty.
+        event: Where it is, such as ``"Utah Regional"``. Can be empty.
+        match: The match it goes with, such as ``"Q42"``. Can be empty.
+        notes: Anything to know about the whole run. Can be empty.
         now: The time, seconds.
 
     Attributes:
@@ -110,11 +116,22 @@ class Run:
         message: What the operator should do now.
     """
 
-    def __init__(self, checklist: Checklist, *, number: int, by: str = "", now: float) -> None:
+    def __init__(
+        self,
+        checklist: Checklist,
+        *,
+        number: int,
+        by: str = "",
+        event: str = "",
+        match: str = "",
+        notes: str = "",
+        now: float,
+    ) -> None:
         checklist.check()
         self.checklist = checklist
         self.number = number
         self.by = by
+        self.event, self.match, self.notes = event, match, notes
         self.results: list[dict[str, Any]] = []
         self.phase = "waiting"
         self.message = ""
@@ -170,6 +187,8 @@ class Run:
             shown["message"] = self.message
         if self._overall:
             shown["result"] = self._overall
+        about = {"event": self.event, "match": self.match, "notes": self.notes}
+        shown |= {name: text for name, text in about.items() if text}
         return shown | {"results": list(self.results)}
 
     # Keeping it
@@ -180,6 +199,9 @@ class Run:
             "run": self.number,
             "list": self.checklist.id,
             "by": self.by,
+            "event": self.event,
+            "match": self.match,
+            "notes": self.notes,
             "path": list(self.place.path),
             "step": self.place.step.id,
             "phase": self.phase,
@@ -201,7 +223,8 @@ class Run:
             ChecklistError: If the list isn't right.
             KeyError: If it no longer has the step the run was at.
         """
-        run = cls(checklist, number=saved["run"], by=saved["by"], now=now)
+        about = {name: saved[name] for name in ("by", "event", "match", "notes")}
+        run = cls(checklist, number=saved["run"], **about, now=now)
         where = (tuple(saved["path"]), saved["step"])
         spots = [i for i, place in enumerate(run._row) if (place.path, place.step.id) == where]
         if saved["list"] != checklist.id or not spots:

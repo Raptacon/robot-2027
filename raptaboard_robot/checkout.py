@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 import ntcore
 
 from raptaboard_robot.checklists import READINGS, Checklist, ChecklistError
-from raptaboard_robot.run import NAME_LENGTH, Refused, Run
+from raptaboard_robot.run import NAME_LENGTH, NOTES_LENGTH, Refused, Run
 
 if TYPE_CHECKING:
     from raptaboard_robot.motors import Motors
@@ -74,6 +74,9 @@ class Checkout:
         self._readings: dict[str, ntcore.BooleanPublisher | ntcore.DoublePublisher] = {}
         self._last_run = 0
         self._names: list[str] = []
+        self._event = ""
+        self._match = ""
+        """The last ones entered, for the next run to start with."""
         self._offer = ""
         self._answered: dict[str, str] = {}
         self.run: Run | None = None
@@ -198,9 +201,21 @@ class Checkout:
             raise Refused("Finish or end the checklist that's running first")
         if enabled:
             raise Refused("Disable the robot first")
-        by = request.get("by")
-        by = by.strip()[:NAME_LENGTH] if isinstance(by, str) else ""
-        self.run = Run(checklist, number=self._last_run + 1, by=by, now=now)
+
+        def words(name: str, most: int = NAME_LENGTH) -> str:
+            given = request.get(name)
+            return given.strip()[:most] if isinstance(given, str) else ""
+
+        self._event, self._match = words("event"), words("match")
+        self.run = Run(
+            checklist,
+            number=self._last_run + 1,
+            by=words("by"),
+            event=self._event,
+            match=self._match,
+            notes=words("notes", NOTES_LENGTH),
+            now=now,
+        )
         self._last_run += 1
         self._offer = ""
         self._remember_name()
@@ -217,7 +232,12 @@ class Checkout:
     # What's published
 
     def _show_state(self) -> None:
-        state: dict[str, Any] = {} if self.run is None else self.run.state()
+        if self.run is None:
+            # With no run yet, those of the last one before robot code restarted.
+            about = {"event": self._event, "match": self._match}
+            state: dict[str, Any] = {name: text for name, text in about.items() if text}
+        else:
+            state = self.run.state()
         if self._going():
             if self._remember_name():
                 self._write_file()
@@ -270,6 +290,7 @@ class Checkout:
             kept = json.loads(self._file.read_text(encoding="utf-8"))
             self._last_run = int(kept["last_run"])
             self._names = [str(name) for name in kept.get("names", [])][:MOST_NAMES]
+            self._event, self._match = str(kept.get("event", "")), str(kept.get("match", ""))
         except (OSError, ValueError, KeyError, TypeError) as error:
             logging.warning("Checkout: starting over, as %s can't be read: %s", self._file, error)
 
@@ -280,7 +301,8 @@ class Checkout:
             self._file.parent.mkdir(parents=True, exist_ok=True)
             # Written beside it and swapped in, so losing power leaves the old one whole.
             new = self._file.with_suffix(".new")
-            new.write_text(json.dumps({"last_run": self._last_run, "names": self._names}), encoding="utf-8")
+            keep = {"last_run": self._last_run, "names": self._names, "event": self._event, "match": self._match}
+            new.write_text(json.dumps(keep), encoding="utf-8")
             os.replace(new, self._file)
         except OSError as error:
             logging.warning("Checkout: can't save %s: %s", self._file, error)
