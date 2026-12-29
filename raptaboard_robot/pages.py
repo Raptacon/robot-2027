@@ -200,8 +200,15 @@ class Page:
             button: Its place: one of :data:`~raptaboard_robot.controls.BUTTONS`, such as ``"face_down"`` for
                 A on an Xbox controller, or of :data:`~raptaboard_robot.controls.STICKS`.
             controller: Its number in the Driver Station, or what people call it, such as ``"driver"``.
-            how: ``"press"``, ``"hold"``, ``"toggle"`` (press on, press off) or ``"move"``. Left out, a
-                button is pressed, a trigger held and a stick moved.
+            how: What the person does with it. Match how your code binds it (in brackets):
+
+                - ``"press"``: tap it once and something happens once, such as "Next test" or "Zero the
+                  gyro". Letting go changes nothing (``on_true``).
+                - ``"hold"``: it runs only while it's down, and stops when let go (``while_true``).
+                - ``"toggle"``: tap it to start, and tap it again to stop (``toggle_on_true``).
+                - ``"move"``: push a stick.
+
+                Left out, it's ``"press"`` for a button, ``"hold"`` for a trigger and ``"move"`` for a stick.
             label: What's printed on it, such as ``"Cross"``. Left out, the Xbox name.
 
         Raises:
