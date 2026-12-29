@@ -183,7 +183,9 @@ class Checklist:
         skip_reasons: This list's own reasons to skip a step, offered before :data:`SKIP_REASONS`.
         page: A page that goes with every step that has none of its own.
         version: Your own name for this version of the list, such as ``"3"`` or ``"2027-01-09"``. Shown before it
-            starts and in its reports. Change it when the steps or limits change. Reports have the code's commit too.
+            starts and in its reports. Change it when operators should know that the steps or limits changed. A
+            list inside this one has its own. In case you forget, raptaboard shows a fingerprint of the list with
+            it, and the code's commit.
 
     Attributes:
         steps: The steps so far.

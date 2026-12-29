@@ -49,7 +49,8 @@ class Checkout:
         instance: The NetworkTables to use. Left out, the robot's.
         clock: Gives the time, seconds.
         code: Which code the robot has, for the reports. Left out, the git branch and commit it was deployed
-            from (:mod:`raptaboard_robot.code_version`). Empty for none.
+            from (:mod:`raptaboard_robot.code_version`). Empty for none. Your own text has to be the same each
+            time the same code starts: a checklist that's going on ends when it changes.
 
     Attributes:
         run: The run as raptaboard last sent it, with every result so far, or empty. An earlier answer is in
