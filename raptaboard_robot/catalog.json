@@ -777,7 +777,11 @@
     "font_color",
     "font_family",
     "font_italic",
-    "font_size"
+    "font_size",
+    "grid_lines",
+    "stripe_color",
+    "stripe_columns",
+    "stripe_rows"
    ]
   },
   {

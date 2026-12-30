@@ -208,7 +208,8 @@ def table(topic: str, data_type: str = "string", **options: Any) -> Widget:
     Args:
         topic: Text as CSV, whose first line names the columns, or an array of structs (a row for each).
         data_type: The topic's type: ``"string"`` for CSV, or such as ``"struct:Pose2d[]"``.
-        options: ``title``, ``size``, ``at`` and settings.
+        options: ``title``, ``size``, ``at`` and settings, such as ``grid_lines=True`` for lines between the
+            cells, ``stripe_columns=True`` to color every other column, and ``stripe_rows=False`` for plain rows.
 
     Example:
         >>> offsets = {"Front left": 0.1213, "Front right": -0.3052}
