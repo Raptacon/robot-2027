@@ -8,7 +8,7 @@ import struct
 import pytest
 from wpilib.testing.robot_tests import *  # noqa: F401,F403
 
-from dashboard_test_topics import CENTER, ORBIT_RADIUS_M, DashboardTestTopics, pack_mode, unpack_mode
+from dashboard_test_topics import CENTER, ORBIT_RADIUS_M, PATH_ERROR_M, DashboardTestTopics, pack_mode, unpack_mode
 
 
 def test_mode_round_trips():
@@ -50,6 +50,18 @@ def test_the_cameras_see_tags_somewhere_on_the_orbit():
 
 def test_the_orbit_goes_round_the_field_center():
     assert (CENTER.x, CENTER.y) == (0.0, 0.0)
+
+
+def test_the_pretend_paths_join_up_and_the_robot_stays_near_them():
+    first, second = DashboardTestTopics._half_path(0), DashboardTestTopics._half_path(1)
+    assert math.isclose(first[-1].x, second[0].x) and math.isclose(first[-1].y, second[0].y, abs_tol=1e-9)
+    assert math.isclose(first[0].x, second[-1].x)
+    off = []
+    for step in range(200):
+        should = DashboardTestTopics._orbit_pose(step / 10)
+        pose = DashboardTestTopics._strayed(step / 10)
+        off.append(math.hypot(pose.x - should.x, pose.y - should.y))
+    assert 0.25 < max(off) <= PATH_ERROR_M + 1e-9
 
 
 def test_the_pretend_systemcore_copies_alerts_in_its_format():

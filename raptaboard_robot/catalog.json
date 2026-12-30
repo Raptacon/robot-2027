@@ -657,7 +657,9 @@
     "show_other_objects",
     "show_tags",
     "show_trajectories",
-    "target_topic"
+    "target_topic",
+    "trail_color",
+    "trail_time"
    ]
   },
   {
