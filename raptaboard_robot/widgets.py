@@ -40,6 +40,7 @@ _SIZES = {
     "Driver Station": (3, 2),
     "SwerveDrive": (3, 3),
     "Mechanism2d": (3, 3),
+    "Table": (4, 2),
     "Text Display": (2, 1),
     "Label": (2, 1),
 }
@@ -199,6 +200,25 @@ def number(
     if show_in is not None:
         options["convert"] = {"from": unit, "to": show_in}
     return widget("Text Display", topic, **{"data_type": "double", "decimal_places": decimals, **options})
+
+
+def table(topic: str, data_type: str = "string", **options: Any) -> Widget:
+    """Rows and columns, for results such as every module's offset. Needs raptaboard 0.8.0.
+
+    Args:
+        topic: Text as CSV, whose first line names the columns, or an array of structs (a row for each).
+        data_type: The topic's type: ``"string"`` for CSV, or such as ``"struct:Pose2d[]"``.
+        options: ``title``, ``size``, ``at`` and settings.
+
+    Example:
+        >>> offsets = {"Front left": 0.1213, "Front right": -0.3052}
+        >>> csv = "\\n".join(["Module,Offset (rot)", *(f"{name},{turns}" for name, turns in offsets.items())])
+        >>> csv.splitlines()[1]
+        'Front left,0.1213'
+        >>> table("/Telemetry/Offsets", title="Offsets").kind
+        'Table'
+    """
+    return widget("Table", topic, **{"data_type": data_type, **options})
 
 
 def light(topic: str, **options: Any) -> Widget:

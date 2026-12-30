@@ -757,6 +757,30 @@
    ]
   },
   {
+   "name": "Table",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "string",
+    "struct:Pose2d[]",
+    "struct:Pose3d[]",
+    "struct:Translation2d[]",
+    "struct:Translation3d[]",
+    "struct:SwerveModuleState[]",
+    "struct:SwerveModuleVelocity[]",
+    "struct:SwerveModulePosition[]",
+    "struct:*[]"
+   ],
+   "table_types": [],
+   "settings": [
+    "font_bold",
+    "font_color",
+    "font_family",
+    "font_italic",
+    "font_size"
+   ]
+  },
+  {
    "name": "Struct",
    "also": [],
    "needs_topic": true,
@@ -779,7 +803,8 @@
     "struct:SwerveModuleState[]",
     "struct:SwerveModuleVelocity[]",
     "struct:SwerveModulePosition[]",
-    "struct:*"
+    "struct:*",
+    "struct:*[]"
    ],
    "table_types": [],
    "settings": [

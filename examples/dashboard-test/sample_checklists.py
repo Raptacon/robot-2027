@@ -77,6 +77,7 @@ from raptaboard_robot import (  # noqa: E402
     slider,
     step,
     switch,
+    table,
     text,
     toggle_button,
     toggle_key,
@@ -468,6 +469,7 @@ def sample_page() -> Page:
         slider("/DashTest/Setpoint", 0, 100, title="Setpoint", size=(3, 1)),
         text("/DashTest/SetpointEcho", title="What the robot got", size=(2, 1)),
     )
+    page.row(table("/DashTest/ModuleOffsets", title="Module offsets", size=(5, 2)))
     page.deck(
         toggle_key("/DashTest/Toggle", "Toggle"),
         choices("/DashTest/Setpoint", {"Off": 0, "Half": 50, "Full": 100}),

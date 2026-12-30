@@ -32,6 +32,7 @@ from raptaboard_robot import (
     slider,
     step,
     switch,
+    table,
     text,
     toggle_button,
     toggle_key,
@@ -76,6 +77,7 @@ class TestWidgets:
             command("/a"),
             camera("Front"),
             field("/a"),
+            table("/a"),
         ]
         assert [w.kind for w in made] == [
             "Label",
@@ -92,6 +94,7 @@ class TestWidgets:
             "Command",
             "Camera Stream",
             "Field",
+            "Table",
         ]
 
     def test_title_is_the_topics_last_part(self):
@@ -119,6 +122,10 @@ class TestWidgets:
     def test_a_plugin_isnt_checked(self):
         assert widget("plugin:My Dial", "/a", anything=1).settings["anything"] == 1
 
+    def test_a_table_shows_csv_or_an_array_of_any_struct(self):
+        assert table("/a").settings["data_type"] == "string"
+        assert table("/a", data_type="struct:ArmState[]").settings["data_type"] == "struct:ArmState[]"
+
     @pytest.mark.parametrize(
         "make, message",
         [
@@ -131,6 +138,7 @@ class TestWidgets:
             (lambda: widget("Graph"), "needs a topic"),
             (lambda: widget("Label", "/a"), "doesn't show a topic"),
             (lambda: widget("Gyro", "/a", data_type="string"), "can't show a string"),
+            (lambda: table("/a", data_type="struct:ArmState"), "can't show a struct:ArmState topic"),
             (lambda: text(RPM, size=(0, 1)), "more than 0"),
             (lambda: text(RPM, at=(-1, 0)), "less than 0"),
             (lambda: text(RPM, unit=object()), "can't be saved"),

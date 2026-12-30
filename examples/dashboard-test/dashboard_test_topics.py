@@ -92,6 +92,8 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
 - ``ArmLevel`` (int): published once as 0 and never overwritten, for an
   enum widget whose names (0 = Low, 1 = Mid, 2 = High) are listed in the
   dashboard; the robot logs changes.
+- ``ModuleOffsets`` (string): made-up swerve module offsets as CSV, published once,
+  for a table. Its last column has a comma in a cell.
 - Alerts (WPILib ``Alert``, in the group ``Alerts``): a warning and an info
   that stay on, and an error that comes on for 3 s every 10 s, so a
   dashboard's Alerts widget shows a new error arriving and clearing; and a
@@ -227,6 +229,15 @@ CYCLE = [0, 1, 2, 3, 7]
 CYCLE_HEALTH = [0, 0, 1, -1, 0]
 SELECTED_DEFAULT = 1  # kIntake
 MANUAL_OPTIONS = ["Slow", "Medium", "Fast"]
+MODULE_OFFSETS = """\
+Module,Offset (rot),Last (rot),Result
+Front left,0.1213,0.1209,ok
+Front right,-0.3052,-0.3049,ok
+Back left,0.4871,0.4412,"moved, check it"
+Back right,-0.0127,-0.0131,ok
+"""
+"""CSV as robot code might send it: the first line names the columns."""
+
 INTAKE_MODES = ["Stowed", "Intaking", "Shooting"]
 INTAKE_STEP_S = 5.0
 CAMERA_VIEWS = ["Front", "Front small", "Back", "Off"]
@@ -374,6 +385,8 @@ class DashboardTestTopics:
         self.intake_options.set(INTAKE_MODES)
         self._intake_last = INTAKE_MODES[0]
         self._intake_next_step_s: float | None = None
+        self.offsets_pub = inst.get_string_topic(PREFIX + "ModuleOffsets").publish()
+        self.offsets_pub.set(MODULE_OFFSETS)
         arm = inst.get_integer_topic(PREFIX + "ArmLevel")
         self.arm_pub = arm.publish()
         self.arm_pub.set_default(0)
