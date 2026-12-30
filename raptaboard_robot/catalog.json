@@ -296,7 +296,9 @@
    "also": [],
    "needs_topic": true,
    "topic_types": [
-    "string"
+    "string",
+    "struct:Color",
+    "struct:Color8Bit"
    ],
    "table_types": [],
    "settings": []
@@ -306,7 +308,9 @@
    "also": [],
    "needs_topic": true,
    "topic_types": [
-    "string[]"
+    "string[]",
+    "struct:Color[]",
+    "struct:Color8Bit[]"
    ],
    "table_types": [],
    "settings": []
@@ -581,7 +585,8 @@
     "struct:Translation2d",
     "struct:Translation3d",
     "struct:Rotation2d",
-    "struct:ChassisSpeeds"
+    "struct:ChassisSpeeds",
+    "struct:ChassisVelocities"
    ],
    "table_types": [],
    "settings": [
@@ -769,6 +774,8 @@
     "struct:SwerveModuleState[]",
     "struct:SwerveModuleVelocity[]",
     "struct:SwerveModulePosition[]",
+    "struct:Color[]",
+    "struct:Color8Bit[]",
     "struct:*[]"
    ],
    "table_types": [],
@@ -807,6 +814,10 @@
     "struct:SwerveModuleState[]",
     "struct:SwerveModuleVelocity[]",
     "struct:SwerveModulePosition[]",
+    "struct:Color",
+    "struct:Color[]",
+    "struct:Color8Bit",
+    "struct:Color8Bit[]",
     "struct:*",
     "struct:*[]"
    ],
