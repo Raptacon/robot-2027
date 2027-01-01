@@ -95,6 +95,7 @@ def check_data_type(kind: str, data_type: str) -> None:
     if is_plugin(kind):
         return
     types = _WIDGETS[kind]["topic_types"]
-    if data_type in types or ("struct:*" in types and data_type.startswith("struct:")):
+    any_struct = "struct:*[]" if data_type.endswith("[]") else "struct:*"
+    if data_type in types or (data_type.startswith("struct:") and any_struct in types):
         return
     raise PageError(f"{kind} can't show a {data_type} topic, only: {', '.join(types) or 'a table'}.")

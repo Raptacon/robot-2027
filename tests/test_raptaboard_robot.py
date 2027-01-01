@@ -8,6 +8,7 @@ import doctest
 import importlib
 import json
 
+import ntcore
 import pytest
 
 from raptaboard_robot import (
@@ -19,6 +20,7 @@ from raptaboard_robot import (
     command,
     field,
     gauge,
+    heading,
     graph,
     hold_key,
     label,
@@ -30,12 +32,14 @@ from raptaboard_robot import (
     slider,
     step,
     switch,
+    table,
     text,
     toggle_button,
     toggle_key,
     widget,
 )
 from raptaboard_robot.catalog import DECKS
+from raptaboard_robot.pages import FORMAT
 
 RPM = "/Telemetry/Flywheel/rpm"
 SETPOINT = "/Tunables/Flywheel/setpoint"
@@ -67,11 +71,13 @@ class TestWidgets:
             toggle_button("/a"),
             slider("/a", 0, 1),
             gauge("/a", 0, 1),
+            heading("/a"),
             graph("/a"),
             pid("/a"),
             command("/a"),
             camera("Front"),
             field("/a"),
+            table("/a"),
         ]
         assert [w.kind for w in made] == [
             "Label",
@@ -82,11 +88,13 @@ class TestWidgets:
             "Toggle Button",
             "Number Slider",
             "Radial Gauge",
+            "Gyro",
             "Graph",
             "PIDController",
             "Command",
             "Camera Stream",
             "Field",
+            "Table",
         ]
 
     def test_title_is_the_topics_last_part(self):
@@ -96,6 +104,10 @@ class TestWidgets:
 
     def test_colors_become_layout_file_numbers(self):
         assert label("x", background_color="#FF8800").settings["background_color"] == 0xFFFF8800
+
+    def test_a_heading_counts_as_wpilib_does_unless_told(self):
+        assert heading("/a").settings["counter_clockwise_positive"] is True
+        assert heading("/a", clockwise=True).settings["counter_clockwise_positive"] is False
 
     def test_a_number_in_another_unit(self):
         settings = number("/a", unit="rad", show_in="deg").settings
@@ -110,6 +122,10 @@ class TestWidgets:
     def test_a_plugin_isnt_checked(self):
         assert widget("plugin:My Dial", "/a", anything=1).settings["anything"] == 1
 
+    def test_a_table_shows_csv_or_an_array_of_any_struct(self):
+        assert table("/a").settings["data_type"] == "string"
+        assert table("/a", data_type="struct:ArmState[]").settings["data_type"] == "struct:ArmState[]"
+
     @pytest.mark.parametrize(
         "make, message",
         [
@@ -122,6 +138,7 @@ class TestWidgets:
             (lambda: widget("Graph"), "needs a topic"),
             (lambda: widget("Label", "/a"), "doesn't show a topic"),
             (lambda: widget("Gyro", "/a", data_type="string"), "can't show a string"),
+            (lambda: table("/a", data_type="struct:ArmState"), "can't show a struct:ArmState topic"),
             (lambda: text(RPM, size=(0, 1)), "more than 0"),
             (lambda: text(RPM, at=(-1, 0)), "less than 0"),
             (lambda: text(RPM, unit=object()), "can't be saved"),
@@ -249,12 +266,75 @@ class TestFiles:
         with pytest.raises(PageError, match="isn't a raptaboard layout file"):
             Page.from_file(tmp_path / "f.json", "x")
 
-    def test_a_group_isnt_silently_lost(self, tmp_path):
-        layout = Layout(Page("a", "A")).to_dict()
-        layout["tabs"][0]["grid_layout"]["layouts"].append({"title": "G"})
+    def test_a_tab_copied_from_raptaboard(self, tmp_path):
+        """With a Group, a scale, smaller cells and one widget partly over another, as "Copy as page" gives."""
+        child = {"title": "rpm", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0, "type": "Text Display"}
+        place = {"x": 64.0, "y": 0.0, "width": 128.0, "height": 192.0}
+        group = {"title": "G", **place, "type": "Group", "properties": {"columns": 2}, "children": [child]}
+        over = {"title": "Over", **place, "x": 96.0, "type": "Label", "properties": {}}
+        grid = {"layouts": [group], "containers": [over]}
+        layout = {"version": 1.0, "grid_size": 64, "tabs": [{"name": "Pit", "scale": 75, "grid_layout": grid}]}
         (tmp_path / "f.json").write_text(json.dumps(layout))
-        with pytest.raises(PageError, match="Group"):
-            Page.from_file(tmp_path / "f.json", "x")
+        page = Page.from_file(tmp_path / "f.json", "pit")
+        tab = page.to_dict()["tab"]
+        assert (page.title, tab["scale"]) == ("Pit", 75)
+        (made,), (label_made,) = tab["grid_layout"]["layouts"], tab["grid_layout"]["containers"]
+        # Pages always have 128-pixel cells; what's inside a Group is measured on its own.
+        assert (made["x"], made["width"], made["height"]) == (128.0, 256.0, 384.0)
+        assert (made["type"], made["properties"], made["children"]) == ("Group", {"columns": 2}, [child])
+        assert label_made["x"] == 192.0 and "children" not in label_made
+        page.row(label("New"))
+        assert places(page)["New"] == (0, 3)
+
+    def test_publishing_and_changing_a_page(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        with pytest.raises(PageError, match="add a widget"):
+            Page("empty", "Empty").publish(nt)
+        page.publish(nt)
+        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        shown = topic.subscribe("")
+        assert topic.get_type_string() == "json"
+        assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == FORMAT
+        first = json.loads(shown.get())
+        assert (first["id"], first["title"], first["tab"]) == ("flywheel", "Flywheel", page.tabs()[0])
+        assert [deck["deck"]["model"] for deck in first["decks"]] == list(page.decks)
+        page.row(label("New"))
+        page.publish()
+        assert "New" in [w["title"] for w in json.loads(shown.get())["tab"]["grid_layout"]["containers"]]
+
+    def test_a_page_can_be_taken_back_and_published_again(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        page.withdraw()  # not published yet: nothing to do
+        page.publish(nt)
+        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        assert topic.exists()
+        page.withdraw()
+        page.withdraw()
+        assert not topic.exists()
+        page.publish(nt)
+        assert topic.exists()
+
+    def test_showing_a_page(self):
+        nt = ntcore.NetworkTableInstance.create()
+        nt.start_local()
+        page = self.page()
+        asked = nt.get_string_topic("/Elastic/SelectedTab").subscribe(
+            "", ntcore.PubSubOptions(send_all=True, keep_duplicates=True, poll_storage=10)
+        )
+        page.show(nt)  # publishes it too
+        assert page.published
+        page.show()
+        assert [value.value for value in asked.read_queue()] == ["/Checkout/Pages/flywheel"] * 2, "each time counts"
+        page.withdraw()
+        assert not page.published
+        page.show(nt)
+        assert page.published
+        assert asked.get() == "/Checkout/Pages/flywheel"
+        page.withdraw()
 
     def test_two_pages_cant_share_a_title(self):
         with pytest.raises(PageError, match="title 'A'"):

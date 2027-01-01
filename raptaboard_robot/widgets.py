@@ -40,6 +40,7 @@ _SIZES = {
     "Driver Station": (3, 2),
     "SwerveDrive": (3, 3),
     "Mechanism2d": (3, 3),
+    "Table": (4, 2),
     "Text Display": (2, 1),
     "Label": (2, 1),
 }
@@ -56,6 +57,7 @@ class Widget:
         size: (columns, rows) in grid cells or Stream Deck keys, or ``None`` for the usual size.
         at: (column, row) of its top left corner, or ``None`` to be placed in order.
         optional: On a Stream Deck, leave it off if the deck is too small.
+        children: A Group's or List Layout's widgets, as a layout file has them. ``None`` for any other widget.
     """
 
     kind: str
@@ -64,6 +66,7 @@ class Widget:
     size: tuple[float, float] | None = None
     at: tuple[float, float] | None = None
     optional: bool = False
+    children: list[dict[str, Any]] | None = None
 
     def page_size(self) -> tuple[float, float]:
         """Its size on a page, (columns, rows) in grid cells."""
@@ -199,6 +202,26 @@ def number(
     return widget("Text Display", topic, **{"data_type": "double", "decimal_places": decimals, **options})
 
 
+def table(topic: str, data_type: str = "string", **options: Any) -> Widget:
+    """Rows and columns, for results such as every module's offset. Needs raptaboard 0.8.0.
+
+    Args:
+        topic: Text as CSV, whose first line names the columns, or an array of structs (a row for each).
+        data_type: The topic's type: ``"string"`` for CSV, or such as ``"struct:Pose2d[]"``.
+        options: ``title``, ``size``, ``at`` and settings, such as ``grid_lines=True`` for lines between the
+            cells, ``stripe_columns=True`` to color every other column, and ``stripe_rows=False`` for plain rows.
+
+    Example:
+        >>> offsets = {"Front left": 0.1213, "Front right": -0.3052}
+        >>> csv = "\\n".join(["Module,Offset (rot)", *(f"{name},{turns}" for name, turns in offsets.items())])
+        >>> csv.splitlines()[1]
+        'Front left,0.1213'
+        >>> table("/Telemetry/Offsets", title="Offsets").kind
+        'Table'
+    """
+    return widget("Table", topic, **{"data_type": data_type, **options})
+
+
 def light(topic: str, **options: Any) -> Widget:
     """A box that is green while a boolean is true and red while it is false."""
     return widget("Boolean Box", topic, **{"data_type": "boolean", **options})
@@ -242,6 +265,21 @@ def gauge(topic: str, low: float, high: float, **options: Any) -> Widget:
     """
     _range("gauge", low, high)
     return widget("Radial Gauge", topic, **{"data_type": "double", "min_value": low, "max_value": high, **options})
+
+
+def heading(topic: str, clockwise: bool = False, **options: Any) -> Widget:
+    """A dial with a robot on it that turns to face an angle, with 0 straight up.
+
+    The angle shown is from 0 to 360 degrees, so a full turn reads 0 again. Add
+    a :func:`number` if it matters how many turns were made.
+
+    Args:
+        topic: The topic, a number of degrees.
+        clockwise: Whether a bigger angle is further clockwise. WPILib's
+            angles count counterclockwise, but some gyros count clockwise.
+        options: ``title``, ``size`` and ``at``.
+    """
+    return widget("Gyro", topic, **{"data_type": "double", "counter_clockwise_positive": not clockwise, **options})
 
 
 @dataclass(frozen=True)

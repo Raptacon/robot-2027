@@ -152,6 +152,15 @@ class TestWheelRadius:
         command.cancel()
         assert command.radius_m is None
 
+    def test_a_wheel_that_never_turned_gives_no_answer(self, scheduler, sim_drive, caplog):
+        sim = make_sim(scheduler, sim_drive)
+        command = WheelRadiusCharacterization(sim.drivetrain)
+        radii = command._radii_m
+        command._radii_m = lambda: {name: r for name, r in radii().items() if name != "backLeft"}
+        run_sim_until_done(sim, scheduler, command)
+        assert command.radius_m is None
+        assert "backLeft didn't turn" in caplog.text
+
 
 class TestSteerStep:
     def test_reports_settle_time_and_overshoot_for_every_corner(self, scheduler, sim_drive):

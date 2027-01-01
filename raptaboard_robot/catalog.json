@@ -1,5 +1,5 @@
 {
- "raptaboard": "0.6.0",
+ "raptaboard": "0.7.0",
  "common_settings": [
   "topic",
   "data_type",
@@ -98,6 +98,7 @@
     "color_below",
     "color_by",
     "convert",
+    "copy_button",
     "decimal_places",
     "editable",
     "enum_display",
@@ -295,7 +296,9 @@
    "also": [],
    "needs_topic": true,
    "topic_types": [
-    "string"
+    "string",
+    "struct:Color",
+    "struct:Color8Bit"
    ],
    "table_types": [],
    "settings": []
@@ -305,7 +308,9 @@
    "also": [],
    "needs_topic": true,
    "topic_types": [
-    "string[]"
+    "string[]",
+    "struct:Color[]",
+    "struct:Color8Bit[]"
    ],
    "table_types": [],
    "settings": []
@@ -580,7 +585,8 @@
     "struct:Translation2d",
     "struct:Translation3d",
     "struct:Rotation2d",
-    "struct:ChassisSpeeds"
+    "struct:ChassisSpeeds",
+    "struct:ChassisVelocities"
    ],
    "table_types": [],
    "settings": [
@@ -651,7 +657,9 @@
     "show_other_objects",
     "show_tags",
     "show_trajectories",
-    "target_topic"
+    "target_topic",
+    "trail_color",
+    "trail_time"
    ]
   },
   {
@@ -756,6 +764,36 @@
    ]
   },
   {
+   "name": "Table",
+   "also": [],
+   "needs_topic": true,
+   "topic_types": [
+    "string",
+    "struct:Pose2d[]",
+    "struct:Pose3d[]",
+    "struct:Translation2d[]",
+    "struct:Translation3d[]",
+    "struct:SwerveModuleState[]",
+    "struct:SwerveModuleVelocity[]",
+    "struct:SwerveModulePosition[]",
+    "struct:Color[]",
+    "struct:Color8Bit[]",
+    "struct:*[]"
+   ],
+   "table_types": [],
+   "settings": [
+    "font_bold",
+    "font_color",
+    "font_family",
+    "font_italic",
+    "font_size",
+    "grid_lines",
+    "stripe_color",
+    "stripe_columns",
+    "stripe_rows"
+   ]
+  },
+  {
    "name": "Struct",
    "also": [],
    "needs_topic": true,
@@ -778,7 +816,12 @@
     "struct:SwerveModuleState[]",
     "struct:SwerveModuleVelocity[]",
     "struct:SwerveModulePosition[]",
-    "struct:*"
+    "struct:Color",
+    "struct:Color[]",
+    "struct:Color8Bit",
+    "struct:Color8Bit[]",
+    "struct:*",
+    "struct:*[]"
    ],
    "table_types": [],
    "settings": [

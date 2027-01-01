@@ -31,6 +31,13 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
   shows the same as ``OrbitHeading``.
 - ``Fleet`` (Pose2d[]): three robots spaced evenly round the circle.
 - ``OrbitPath`` (Pose2d[]): the orbit's circle, as a trajectory to draw.
+- ``PathRobot`` (Pose2d): a robot following the paths below, up to 0.3 m off
+  them, for a Field's trail (a trail needs the robot enabled in the sim).
+- ``/PathPlanner/activePath`` (Pose2d[]) and ``/PathPlanner/targetPose``
+  (Pose2d): what PathPlanner's library publishes while it follows a path,
+  pretended here as it has no RobotPy 2027 build yet: half of ``OrbitPath``
+  at a time, a new half each time it's driven, and ``OrbitPose``. Take these
+  out once the real library is here.
 - ``Fuel`` (Translation2d[]): balls lying on the field, a ring of them
   round the orbit (field positions).
 - ``SeenFuel`` (Translation2d[]): the balls a front camera would see from
@@ -84,12 +91,16 @@ facing +X (meters). A dashboard showing them on a field uses that frame, not
 - ``ShowCameras`` and ``SendNotification`` (boolean): set either to true to
   have the robot ask the dashboard for a tab, or send it a message, through
   Elastic's topics (:mod:`elastic_requests`); the robot sets it back.
+- ``ShowPage`` (boolean): the same, to have the robot open its sample page
+  (:mod:`sample_checklists`).
 - ``CameraView`` (string): the camera view robot code wants a dashboard to
   show, a new one every 8 s: ``Front``, ``Front small``, ``Back``, ``Off``.
   What each means is up to the dashboard's own list of views.
 - ``ArmLevel`` (int): published once as 0 and never overwritten, for an
   enum widget whose names (0 = Low, 1 = Mid, 2 = High) are listed in the
   dashboard; the robot logs changes.
+- ``ModuleOffsets`` (string): made-up swerve module offsets as CSV, published once,
+  for a table. Its last column has a comma in a cell.
 - Alerts (WPILib ``Alert``, in the group ``Alerts``): a warning and an info
   that stay on, and an error that comes on for 3 s every 10 s, so a
   dashboard's Alerts widget shows a new error arriving and clearing; and a
@@ -208,6 +219,8 @@ CAMERAS = [
 TAG_RANGE_M = 6.0
 TAG_FACING_DEG = 60.0
 PATH_POINTS = 36
+PATH_ERROR_M = 0.3
+"""How far the pretend path-following robot strays from its path (m)."""
 INTAKE_CYCLE_S = 4.0
 INTAKE_OUT_S = 2.0
 INTAKE_REACH_IN = 12.0
@@ -225,6 +238,15 @@ CYCLE = [0, 1, 2, 3, 7]
 CYCLE_HEALTH = [0, 0, 1, -1, 0]
 SELECTED_DEFAULT = 1  # kIntake
 MANUAL_OPTIONS = ["Slow", "Medium", "Fast"]
+MODULE_OFFSETS = """\
+Module,Offset (rot),Last (rot),Result
+Front left,0.1213,0.1209,ok
+Front right,-0.3052,-0.3049,ok
+Back left,0.4871,0.4412,"moved, check it"
+Back right,-0.0127,-0.0131,ok
+"""
+"""CSV as robot code might send it: the first line names the columns."""
+
 INTAKE_MODES = ["Stowed", "Intaking", "Shooting"]
 INTAKE_STEP_S = 5.0
 CAMERA_VIEWS = ["Front", "Front small", "Back", "Off"]
@@ -285,6 +307,10 @@ class DashboardTestTopics:
         self.fleet = inst.get_struct_array_topic(PREFIX + "Fleet", Pose2d).publish()
         self.orbit_path = inst.get_struct_array_topic(PREFIX + "OrbitPath", Pose2d).publish()
         self.orbit_path.set([self._orbit_pose(i * 2 * math.pi / PATH_POINTS) for i in range(PATH_POINTS + 1)])
+        self.path_robot = inst.get_struct_topic(PREFIX + "PathRobot", Pose2d).publish()
+        self.active_path = inst.get_struct_array_topic("/PathPlanner/activePath", Pose2d).publish()
+        self.path_target = inst.get_struct_topic("/PathPlanner/targetPose", Pose2d).publish()
+        self._path_half: int | None = None
         self.seen_tags = inst.get_integer_array_topic(PREFIX + "SeenTags").publish()
         self.fuel_spots = [
             Translation2d(
@@ -372,6 +398,8 @@ class DashboardTestTopics:
         self.intake_options.set(INTAKE_MODES)
         self._intake_last = INTAKE_MODES[0]
         self._intake_next_step_s: float | None = None
+        self.offsets_pub = inst.get_string_topic(PREFIX + "ModuleOffsets").publish()
+        self.offsets_pub.set(MODULE_OFFSETS)
         arm = inst.get_integer_topic(PREFIX + "ArmLevel")
         self.arm_pub = arm.publish()
         self.arm_pub.set_default(0)
@@ -460,6 +488,7 @@ class DashboardTestTopics:
         self.gyro_value.set(-p.rotation().degrees())
         self.fleet_poses = [self._orbit_pose(angle + i * 2 * math.pi / 3) for i in range(3)]
         self.fleet.set(self.fleet_poses)
+        self._follow_path(angle)
         self.seen_tags.set(self._seen_tags(p))
         self.seen_fuel.set(self._seen_fuel(p))
         self._log_target()
@@ -648,6 +677,28 @@ class DashboardTestTopics:
             CENTER.y + ORBIT_RADIUS_M * math.sin(angle),
             Rotation2d(angle + math.pi / 2),
         )
+
+    def _follow_path(self, angle: float) -> None:
+        """Publish what following half the orbit at a time looks like, ``angle`` radians round it."""
+        half = math.floor(angle / math.pi)
+        if half != self._path_half:
+            self._path_half = half
+            self.active_path.set(self._half_path(half))
+        self.path_target.set(self._orbit_pose(angle))
+        self.path_robot.set(self._strayed(angle))
+
+    @staticmethod
+    def _half_path(half: int) -> list[Pose2d]:
+        """The poses along the orbit's half number ``half``, counting from 0."""
+        steps = PATH_POINTS // 2
+        return [DashboardTestTopics._orbit_pose((half + i / steps) * math.pi) for i in range(steps + 1)]
+
+    @staticmethod
+    def _strayed(angle: float) -> Pose2d:
+        """Where a robot that should be at ``angle`` round the orbit is: up to PATH_ERROR_M in or out."""
+        should = DashboardTestTopics._orbit_pose(angle)
+        out = 1.0 + PATH_ERROR_M * math.sin(angle * 2.3) / ORBIT_RADIUS_M
+        return Pose2d(should.x * out, should.y * out, should.rotation())
 
     def _echo_toggle(self) -> None:
         on = self.toggle_sub.get()

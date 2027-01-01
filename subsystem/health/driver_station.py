@@ -8,7 +8,7 @@ class DriverStationBlock:
     """Logs the Driver Station's state to ``Health/DriverStation``.
 
     Values: ``alliance`` ("Red", "Blue" or "None"), ``station`` ("Red2"),
-    ``enabled``, ``autonomous``, ``teleop``, ``utility``, ``fmsAttached``,
+    ``mode`` ("Utility, disabled"), ``enabled``, ``autonomous``, ``teleop``, ``utility``, ``fmsAttached``,
     ``dsAttached``, ``matchTimeS``, ``matchNumber`` and ``eventName``.
     """
 
@@ -24,6 +24,8 @@ class DriverStationBlock:
         location = match.get_location()
         self._table.log("alliance", alliance)
         self._table.log("station", f"{alliance}{location}" if location else alliance)
+        name = "Autonomous" if state.is_autonomous() else "Utility" if state.is_utility() else "Teleop"
+        self._table.log("mode", f"{name}, {'enabled' if state.is_enabled() else 'disabled'}")
         self._table.log("enabled", state.is_enabled())
         self._table.log("autonomous", state.is_autonomous())
         self._table.log("teleop", state.is_teleop())
