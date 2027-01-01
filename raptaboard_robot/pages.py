@@ -36,7 +36,7 @@ CELL = 128.0
 """One grid cell in a layout file, pixels."""
 
 FORMAT = 2
-"""The version of what's published under ``/Raptaboard/``, for dashboards to check."""
+"""The version of what's published under ``/raptaboard/``, for dashboards to check."""
 
 _published: list["Page"] = []
 """Every published page. A topic goes away with its page, so none is dropped while robot code runs."""
@@ -403,9 +403,9 @@ class Page:
             raise PageError(f"{self.title}: add a widget before publishing the page.")
         if self._topic is None:
             nt = instance or ntcore.NetworkTableInstance.get_default()
-            self._format = nt.get_integer_topic("/Raptaboard/Format").publish()
+            self._format = nt.get_integer_topic("/raptaboard/Format").publish()
             self._format.set(FORMAT)
-            self._topic = nt.get_string_topic(f"/Raptaboard/Pages/{self.id}").publish_ex("json", {})
+            self._topic = nt.get_string_topic(f"/raptaboard/Pages/{self.id}").publish_ex("json", {})
             _published.append(self)
             if self.controls is not None:
                 self.controls.start(nt)
@@ -445,7 +445,7 @@ class Page:
             every = ntcore.PubSubOptions(send_all=True, keep_duplicates=True)
             self._show = nt.get_string_topic("/Elastic/SelectedTab").publish(every)
         # By its topic, as a tab in someone's layout can have the page's title.
-        self._show.set(f"/Raptaboard/Pages/{self.id}")
+        self._show.set(f"/raptaboard/Pages/{self.id}")
 
     def hints_in_use(self) -> list[int]:
         """The hints whose button is down, or stick or trigger moved, as places in :meth:`to_dict`'s controls."""

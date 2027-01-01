@@ -19,7 +19,7 @@ from raptaboard_robot import PageError, checkbox, chooser, info, menu_add, menu_
 from raptaboard_robot.code_version import CodeVersion, from_deploy, from_git
 from raptaboard_robot.pages import FORMAT
 
-BAR = "/Raptaboard/Menus/"
+BAR = "/raptaboard/Menus/"
 
 
 @pytest.mark.parametrize("name", ["raptaboard_robot.menus", "raptaboard_robot.code_version"])
@@ -65,7 +65,7 @@ class TestLibrary:
             "row": 3,
             "hint": "What runs",
         }
-        assert nt.get_integer_topic("/Raptaboard/Format").subscribe(0).get() == FORMAT
+        assert nt.get_integer_topic("/raptaboard/Format").subscribe(0).get() == FORMAT
         menu_add("Code", info("/Telemetry/Code/version"), row=2, warn=True, instance=nt)
         code = shown(nt, "code")
         assert code["warn"] is True and code["order"] > order

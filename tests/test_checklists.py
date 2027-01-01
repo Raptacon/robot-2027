@@ -441,13 +441,13 @@ class Dashboard:
     def __init__(self, nt, checkout, sends="json"):
         self.checkout = checkout
         self.nt = nt
-        self.sends = nt.get_string_topic("/Raptaboard/Checklists/Run").publish_ex(
+        self.sends = nt.get_string_topic("/raptaboard/Checklists/Run").publish_ex(
             sends, {}, ntcore.PubSubOptions(send_all=True)
         )
         self.run = {}
 
     def read(self, name):
-        return json.loads(self.nt.get_string_topic(f"/Raptaboard/{name}").subscribe("null").get())
+        return json.loads(self.nt.get_string_topic(f"/raptaboard/{name}").subscribe("null").get())
 
     def send(self, **changes):
         """Change the run, and give what the robot then says about its step."""
@@ -486,7 +486,7 @@ class TestOnNetworkTables:
         page = Page("bench", "Bench")
         page.row(light("/Bench/beam"))
         page.publish(nt)
-        assert nt.get_integer_topic("/Raptaboard/Format").subscribe(0).get() == 2
+        assert nt.get_integer_topic("/raptaboard/Format").subscribe(0).get() == 2
         assert dashboard.read("Checklists/Lists/after")["code"] == "main @ 4a40603"
         assert dashboard.read("Checklists/Lists/hood")["title"] == "Hood"
         assert dashboard.read("Checklists/Step") == {}
@@ -543,7 +543,7 @@ class TestOnNetworkTables:
         look = Checklist("look", "Look", version=" 3 ")
         look.confirm("bumpers", "Bumpers")
         checkout.add(look)
-        shown = json.loads(nt.get_string_topic("/Raptaboard/Checklists/Lists/look").subscribe("null").get())
+        shown = json.loads(nt.get_string_topic("/raptaboard/Checklists/Lists/look").subscribe("null").get())
         found = code_version()
         assert (shown["version"], shown.get("code")) == ("3", found.text if found else None)
         with pytest.raises(ChecklistError, match="version is text"):
@@ -562,8 +562,8 @@ class TestOnNetworkTables:
         steps = dashboard.read("Checklists/Lists/arm")["steps"]
         light, number = (step["widgets"][0]["properties"]["topic"] for step in steps[:2])
         assert (light, number) == (
-            "/Raptaboard/Checklists/Readings/arm/beam",
-            "/Raptaboard/Checklists/Readings/arm/turn",
+            "/raptaboard/Checklists/Readings/arm/beam",
+            "/raptaboard/Checklists/Readings/arm/turn",
         )
         shown = nt.get_boolean_topic(light).subscribe(False)
         dashboard.open("beam", ["arm"])
@@ -599,7 +599,7 @@ class TestOnNetworkTables:
         with pytest.raises(ChecklistError, match="Add the checklist"):
             dashboard.checkout.offer(nested())
         after = dashboard.checkout._lists["after"]
-        offered = nt.get_string_topic("/Raptaboard/Checklists/Offer").subscribe("?")
+        offered = nt.get_string_topic("/raptaboard/Checklists/Offer").subscribe("?")
         assert offered.get() == ""
         dashboard.checkout.offer(after)
         assert offered.get() == "after"
