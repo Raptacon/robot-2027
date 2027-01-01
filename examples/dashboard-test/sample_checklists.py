@@ -1,6 +1,6 @@
 """Sample checkout checklists, for trying a dashboard's checklist screen alone.
 
-The lists are written with ``raptaboard_robot`` as a team's own would be, and
+The lists are written with ``raptaboardlib`` as a team's own would be, and
 read real sensor objects (:class:`SampleSensors`). In the simulator a script sets
 them, so a run goes quickly. To set them yourself in its window, pick Off in the
 chooser ``/Tunables/DashTest/PretendHands``, there or in a dashboard (where it's a
@@ -44,10 +44,8 @@ or without it.
 Nothing here moves a real robot.
 """
 
-import sys
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import commands2
@@ -58,12 +56,10 @@ import wpilib
 from commands2.button import Trigger
 from wpilib.simulation import DIOSim, QuadratureEncoderSim
 
-# raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
-sys.path.append(str(Path(__file__).parent.parent.parent))
-
-from raptaboard_robot import (  # noqa: E402
+from raptaboardlib import (
     Checklist,
     Page,
+    Raptaboard,
     beam_break,
     choices,
     controller_button,
@@ -83,8 +79,7 @@ from raptaboard_robot import (  # noqa: E402
     toggle_key,
     within,
 )
-from raptaboard_robot.checklists import READINGS  # noqa: E402
-from raptaboard_robot.checkout import Checkout  # noqa: E402
+from raptaboardlib.checklists import READINGS
 
 SHOW_PAGE = "/DashTest/ShowPage"
 """Turn this on and the robot opens the sample page, then turns it off again."""
@@ -253,7 +248,7 @@ class SimHands:
         """Set the inputs. Call this every loop, before the step's check looks at them.
 
         Args:
-            run: The run that's going (:attr:`Checkout.run`), or empty.
+            run: The run that's going (:attr:`Raptaboard.run`), or empty.
             now: The time (s).
         """
         at = None
@@ -285,7 +280,7 @@ def flywheel_checklist(flywheel: SampleFlywheel, can_move: Callable[[], bool]) -
         flywheel: What to spin.
         can_move: Reads whether the robot is enabled in Utility mode.
     """
-    a = controller_button(0, "face_down")
+    a = controller_button(0, wpilib.Gamepad.Button.FACE_DOWN)
     readings = f"{READINGS}/sample-flywheel"
     checklist = Checklist(
         "sample-flywheel",
@@ -494,12 +489,15 @@ def flywheel_page(flywheel: SampleFlywheel) -> Page:
     page.row(slider(setpoint, 0, 6000, title="Setpoint (rpm)", size=(9, 1)))
     page.deck(choices(setpoint, {"Off": 0, "2000": 2000, "4000": 4000}), step(setpoint, 100, 0, 6000))
     page.control(
-        "Spin at the setpoint", flywheel.follow_setpoint(), button=controller_button(0, "face_down"), limit_s=60.0
+        "Spin at the setpoint",
+        flywheel.follow_setpoint(),
+        button=controller_button(0, wpilib.Gamepad.Button.FACE_DOWN),
+        limit_s=60.0,
     )
     page.control(
         "Keep it spinning",
         flywheel.follow_setpoint(),
-        button=controller_button(0, "face_left"),
+        button=controller_button(0, wpilib.Gamepad.Button.FACE_LEFT),
         limit_s=120.0,
         toggle=True,
     )
@@ -511,8 +509,8 @@ def hints_page() -> Page:
     speed = f"/Telemetry/{FLYWHEEL}/speed"
     page = Page("sample-hints", "Sample hints")
     page.row(graph(speed, title="Flywheel", size=(6, 3), time_displayed=30.0), gauge(speed, 0, 6000, size=(3, 3)))
-    page.hint("Flywheel at 1000 rpm", "face_right", controller="driver", port=0, how="hold")
-    page.hint("Flywheel at 3000 rpm", "right_trigger", controller="mechanisms", port=0)
+    page.hint("Flywheel at 1000 rpm", wpilib.Gamepad.Button.FACE_RIGHT, controller=0, name="driver", how="hold")
+    page.hint("Flywheel at 3000 rpm", wpilib.Gamepad.Axis.RIGHT_TRIGGER, controller=1, name="mechanisms")
     return page
 
 
@@ -520,10 +518,12 @@ class SampleCheckout:
     """Puts the sample list on the dashboard, and suggests it each time the robot is disabled after being enabled.
 
     Args:
+        rb: The robot's raptaboard. Update it after :meth:`periodic`, every loop.
         pretend_hands: Whether the script sets the simulated inputs at first.
     """
 
-    def __init__(self, *, pretend_hands: bool = True) -> None:
+    def __init__(self, rb: Raptaboard, *, pretend_hands: bool = True) -> None:
+        self._rb = rb
         self._connected = False
         self._was_enabled = False
         self.sensors = SampleSensors()
@@ -547,14 +547,13 @@ class SampleCheckout:
             lambda: self._was_enabled,
             wpilib.RobotState.is_utility_enabled,
         )
-        self.checkout = Checkout()
-        self.checkout.add(self.list)
+        rb.add(self.list)
         self.page = sample_page()
-        self.page.publish()
+        rb.add(self.page)
         self.flywheel_page = flywheel_page(self.flywheel)
-        self.flywheel_page.publish()
+        rb.add(self.flywheel_page)
         self.hints_page = hints_page()
-        self.hints_page.publish()
+        rb.add(self.hints_page)
         self._show_page = ntcore.NetworkTableInstance.get_default().get_boolean_topic(SHOW_PAGE).get_entry(False)
         self._show_page.set(False)
 
@@ -567,13 +566,12 @@ class SampleCheckout:
         """
         self._connected = connected
         if self._was_enabled and not enabled:
-            self.checkout.offer(self.list)
+            self._rb.offer(self.list)
         self._was_enabled = enabled
         if self._show_page.get():
             self._show_page.set(False)
-            self.page.show()
+            self._rb.select_tab(self.page)
         if self._hands is not None and self._pretend.get_selected():
-            self._hands.periodic(self.checkout.run, time.monotonic())
+            self._hands.periodic(self._rb.run, time.monotonic())
         elif self._hands is not None:
             self._hands.let_go()
-        self.checkout.periodic()

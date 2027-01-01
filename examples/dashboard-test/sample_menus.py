@@ -7,21 +7,20 @@ autos and tests would do the same. Picking one here changes nothing else.
 To try it, run the sim and change the mode in its window.
 """
 
-import sys
-from pathlib import Path
-
 import tunables
 
-# raptaboard_robot is in the repo's top folder. Last, so this example's own files come first.
-sys.path.append(str(Path(__file__).parent.parent.parent))
-
-from raptaboard_robot import checkbox, chooser, info, menu_add, menu_remove  # noqa: E402
+from raptaboardlib import Raptaboard, checkbox, chooser, info
 
 
 class SampleMenus:
-    """Shows each menu while it's of use. Call :meth:`periodic` every loop."""
+    """Shows each menu while it's of use. Call :meth:`periodic` every loop.
 
-    def __init__(self) -> None:
+    Args:
+        rb: The robot's raptaboard.
+    """
+
+    def __init__(self, rb: Raptaboard) -> None:
+        self._rb = rb
         self.quiet = tunables.add_boolean("DashTest/Quiet", False)
 
     def periodic(self, enabled: bool, utility: bool) -> None:
@@ -32,16 +31,16 @@ class SampleMenus:
             utility: Whether it's in Utility mode, enabled or not.
         """
         if utility:
-            menu_add("Test", chooser("/Tunables/DashTest/Test mode"), hint="Pretend tests: nothing runs")
+            self._rb.menu("Test", chooser("/Tunables/DashTest/Test mode"), hint="Pretend tests: nothing runs")
         else:
-            menu_remove("Test")
+            self._rb.remove_menu("Test")
         if enabled or utility:
-            menu_remove("Auto")
+            self._rb.remove_menu("Auto")
         else:
-            menu_add("Auto", chooser("/Tunables/DashTest/Auto mode"), hint="Pretend autos: nothing runs")
+            self._rb.menu("Auto", chooser("/Tunables/DashTest/Auto mode"), hint="Pretend autos: nothing runs")
         if enabled:
-            menu_remove("Quiet")
-            menu_remove("Battery")
+            self._rb.remove_menu("Quiet")
+            self._rb.remove_menu("Battery")
         else:
-            menu_add("Quiet", checkbox("/Tunables/DashTest/Quiet"), hint="A checkbox to try: it does nothing")
-            menu_add("Battery", info("/DashTest/BatteryVoltage"), row=2)
+            self._rb.menu("Quiet", checkbox("/Tunables/DashTest/Quiet"), hint="A checkbox to try: it does nothing")
+            self._rb.menu("Battery", info("/DashTest/BatteryVoltage"), row=2)

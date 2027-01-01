@@ -22,6 +22,7 @@ no drivetrain and no hardware, so it starts anywhere. Raptaboard's
 
 import commands2
 import wpilib
+from raptaboardlib import Raptaboard
 
 from dashboard_test_topics import DashboardTestTopics
 from fake_systemcore_alerts import FakeSystemCoreAlerts
@@ -38,8 +39,9 @@ class MyRobot(wpilib.TimedRobot):
         self.topics = DashboardTestTopics()
         self.systemcore = FakeSystemCoreAlerts.serve(self.topics.alerts())
         self.cameras = SimCameras.start(self.topics.fuel_spots)
-        self.checkout = SampleCheckout()
-        self.menus = SampleMenus()
+        self.rb = Raptaboard()
+        self.checkout = SampleCheckout(self.rb)
+        self.menus = SampleMenus(self.rb)
 
     def robot_periodic(self) -> None:
         now_s = wpilib.Timer.get_timestamp()
@@ -50,3 +52,4 @@ class MyRobot(wpilib.TimedRobot):
         self.systemcore.periodic()
         self.checkout.periodic(enabled=self.is_enabled(), connected=wpilib.RobotState.is_ds_attached())
         self.menus.periodic(enabled=self.is_enabled(), utility=self.is_utility())
+        self.rb.update()
