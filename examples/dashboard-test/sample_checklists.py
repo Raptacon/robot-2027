@@ -1,4 +1,4 @@
-"""Sample checkout checklists, for trying a dashboard's checklist screen alone.
+"""Sample checklists, for trying a dashboard's checklist screen alone.
 
 The lists are written with ``raptaboardlib`` as a team's own would be, and
 read real sensor objects (:class:`SampleSensors`). In the simulator a script sets
@@ -505,7 +505,7 @@ def flywheel_page(flywheel: SampleFlywheel) -> Page:
 
 
 def hints_page() -> Page:
-    """A page that only says what the robot's own buttons do. :class:`SampleCheckout` binds them."""
+    """A page that only says what the robot's own buttons do. :class:`SampleChecklists` binds them."""
     speed = f"/Telemetry/{FLYWHEEL}/speed"
     page = Page("sample-hints", "Sample hints")
     page.row(graph(speed, title="Flywheel", size=(6, 3), time_displayed=30.0), gauge(speed, 0, 6000, size=(3, 3)))
@@ -514,7 +514,7 @@ def hints_page() -> Page:
     return page
 
 
-class SampleCheckout:
+class SampleChecklists:
     """Puts the sample list on the dashboard, and suggests it each time the robot is disabled after being enabled.
 
     Args:

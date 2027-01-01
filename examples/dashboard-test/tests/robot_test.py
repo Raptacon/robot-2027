@@ -625,7 +625,7 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, r
     import raptaboardlib
     import tunables
     import wpilib
-    from sample_checklists import SampleCheckout
+    from sample_checklists import SampleChecklists
     from wpilib.simulation import DIOSim
 
     # The robot does this as it starts, so its tunables are on NetworkTables.
@@ -633,7 +633,7 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, r
     tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
     request.addfinalizer(tunables.TunableRegistry.reset)
     rb = raptaboardlib.Raptaboard()
-    sample = SampleCheckout(rb)
+    sample = SampleChecklists(rb)
     chooser = "/Tunables/DashTest/PretendHands"
     assert network.get_entry(f"{chooser}/options").get_string_array([]) == ["Off", "On"]
     assert network.get_entry(f"{chooser}/default").get_string("") == "On"
@@ -679,7 +679,7 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs):
     import ntcore
     import raptaboardlib
     import wpilib
-    from sample_checklists import SampleCheckout
+    from sample_checklists import SampleChecklists
     from wpilib.simulation import DriverStationSim, GamepadSim
 
     commands2.CommandScheduler.reset_instance()
@@ -689,7 +689,7 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs):
     pad.set_buttons_available(0x7FFF)
     try:
         rb = raptaboardlib.Raptaboard()
-        sample = SampleCheckout(rb)
+        sample = SampleChecklists(rb)
 
         def loops(count):
             for _ in range(count):
@@ -770,10 +770,10 @@ def test_the_sample_page_opens_when_a_dashboard_asks(free_inputs):
     """Tests written by Claude."""
     import ntcore
     import raptaboardlib
-    from sample_checklists import SHOW_PAGE, SampleCheckout
+    from sample_checklists import SHOW_PAGE, SampleChecklists
 
     network = ntcore.NetworkTableInstance.get_default()
-    sample = SampleCheckout(raptaboardlib.Raptaboard())
+    sample = SampleChecklists(raptaboardlib.Raptaboard())
     opened = network.get_string_topic("/Elastic/SelectedTab").subscribe("")
     ask = network.get_boolean_topic(SHOW_PAGE).get_entry(False)
     sample.periodic(enabled=False, connected=True)
