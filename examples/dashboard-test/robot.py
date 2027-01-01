@@ -11,7 +11,7 @@ a few more libraries (``requirements.txt`` here)::
 Everything it publishes is described in :mod:`dashboard_test_topics`. Its
 alerts also go to a pretend SystemCore alerts server on port 6810
 (:mod:`fake_systemcore_alerts`), as the simulator has none, and it streams
-pretend cameras (:mod:`sim_cameras`), one over WebRTC too. Its checkout
+pretend cameras (:mod:`sim_cameras`), one over WebRTC too. Its
 checklists (:mod:`sample_checklists`) are for raptaboard's checklist screen:
 one is suggested each time the robot is disabled after being enabled. Its
 menus at the top of raptaboard's window (:mod:`sample_menus`) come and go with
@@ -26,7 +26,7 @@ from raptaboardlib import Raptaboard
 
 from dashboard_test_topics import DashboardTestTopics
 from fake_systemcore_alerts import FakeSystemCoreAlerts
-from sample_checklists import SampleCheckout
+from sample_checklists import SampleChecklists
 from sample_menus import SampleMenus
 from sim_cameras import SimCameras
 
@@ -40,7 +40,7 @@ class MyRobot(wpilib.TimedRobot):
         self.systemcore = FakeSystemCoreAlerts.serve(self.topics.alerts())
         self.cameras = SimCameras.start(self.topics.fuel_spots)
         self.rb = Raptaboard()
-        self.checkout = SampleCheckout(self.rb)
+        self.checklists = SampleChecklists(self.rb)
         self.menus = SampleMenus(self.rb)
 
     def robot_periodic(self) -> None:
@@ -50,6 +50,6 @@ class MyRobot(wpilib.TimedRobot):
         self.cameras.periodic(now_s, robot, others)
         commands2.CommandScheduler.get_instance().run()
         self.systemcore.periodic()
-        self.checkout.periodic(enabled=self.is_enabled(), connected=wpilib.RobotState.is_ds_attached())
+        self.checklists.periodic(enabled=self.is_enabled(), connected=wpilib.RobotState.is_ds_attached())
         self.menus.periodic(enabled=self.is_enabled(), utility=self.is_utility())
         self.rb.update()
