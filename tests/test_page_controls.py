@@ -71,8 +71,8 @@ class Robot:
         if idle:
             self.page.idle(self.arm.go("hold still"))
         self.page.publish(nt)
-        self.state = nt.get_string_topic("/Checkout/PageControls").subscribe("{}")
-        self.shown = nt.get_string_topic("/Checkout/OpenPage").publish()
+        self.state = nt.get_string_topic("/Raptaboard/PageControls").subscribe("{}")
+        self.shown = nt.get_string_topic("/Raptaboard/OpenPage").publish()
         self.checkout = None
 
     def open(self, id="arm"):
@@ -345,7 +345,9 @@ class TestOtherCommands:
         robot.checkout = Checkout(instance=robot.nt)
         robot.checkout.add(steps)
         robot.mode(enabled=False)
-        run = robot.nt.get_string_topic("/Checkout/Run").publish_ex("json", {}, ntcore.PubSubOptions(send_all=True))
+        run = robot.nt.get_string_topic("/Raptaboard/Checklists/Run").publish_ex(
+            "json", {}, ntcore.PubSubOptions(send_all=True)
+        )
         run.set(json.dumps({"id": "run-1", "turn": 1, "path": ["arm"], "step": "up", "open": True}))
         robot.loops(2)
         robot.mode()

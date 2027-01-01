@@ -441,18 +441,20 @@ class Dashboard:
     def __init__(self, nt, checkout, sends="json"):
         self.checkout = checkout
         self.nt = nt
-        self.sends = nt.get_string_topic("/Checkout/Run").publish_ex(sends, {}, ntcore.PubSubOptions(send_all=True))
+        self.sends = nt.get_string_topic("/Raptaboard/Checklists/Run").publish_ex(
+            sends, {}, ntcore.PubSubOptions(send_all=True)
+        )
         self.run = {}
 
     def read(self, name):
-        return json.loads(self.nt.get_string_topic(f"/Checkout/{name}").subscribe("null").get())
+        return json.loads(self.nt.get_string_topic(f"/Raptaboard/{name}").subscribe("null").get())
 
     def send(self, **changes):
         """Change the run, and give what the robot then says about its step."""
         self.run |= changes
         self.sends.set(json.dumps(self.run))
         self.checkout.periodic()
-        return self.read("Step")
+        return self.read("Checklists/Step")
 
     def open(self, step, path=("after",), **more):
         """Come to a step the robot has a part in."""
@@ -484,21 +486,21 @@ class TestOnNetworkTables:
         page = Page("bench", "Bench")
         page.row(light("/Bench/beam"))
         page.publish(nt)
-        assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == 2
-        assert dashboard.read("Lists/after")["code"] == "main @ 4a40603"
-        assert dashboard.read("Lists/hood")["title"] == "Hood"
-        assert dashboard.read("Step") == {}
+        assert nt.get_integer_topic("/Raptaboard/Format").subscribe(0).get() == 2
+        assert dashboard.read("Checklists/Lists/after")["code"] == "main @ 4a40603"
+        assert dashboard.read("Checklists/Lists/hood")["title"] == "Hood"
+        assert dashboard.read("Checklists/Step") == {}
         # A step for the operator alone: the robot has nothing to say.
         assert dashboard.send(id="run-1", path=["after"], step="look", turn=1, open=False) == {}
         about = {"run": "run-1", "turn": 2}
         assert dashboard.open("beam") == about | {"phase": "waiting", "message": "Block the beam"}
         self.beam.value = True
         self.wait(dashboard, 0.1)
-        assert dashboard.read("Step") == about | {"phase": "asking", "message": "Keep the beam blocked"}
+        assert dashboard.read("Checklists/Step") == about | {"phase": "asking", "message": "Keep the beam blocked"}
         dashboard.send(answered=True)
         self.beam.value = False
         self.wait(dashboard, 0.6)
-        step = dashboard.read("Step")
+        step = dashboard.read("Checklists/Step")
         assert (step["turn"], step["phase"], step["passed"]) == (2, "done", True)
         # Tried again: a new turn, and an answer to the old one is gone.
         assert dashboard.open("beam", answered=False) == {
@@ -515,14 +517,14 @@ class TestOnNetworkTables:
         before.open("beam", results=[{"step": "look", "result": "pass"}])
         again = self.start(nt)
         assert again.checkout.run["results"] == [{"step": "look", "result": "pass"}]
-        assert again.read("Step")["message"] == "Block the beam"
+        assert again.read("Checklists/Step")["message"] == "Block the beam"
 
     def test_raptaboard_closing_ends_the_step(self, nt):
         dashboard = self.start(nt)
         dashboard.open("beam")
         dashboard.sends.close()
         dashboard.checkout.periodic()
-        assert (dashboard.checkout.run, dashboard.read("Step")) == ({}, {})
+        assert (dashboard.checkout.run, dashboard.read("Checklists/Step")) == ({}, {})
 
     @pytest.mark.parametrize(
         "where", [{"step": "gone"}, {"path": ["gone"]}, {"path": []}, {"path": 3}, {"step": "look"}, {"step": None}]
@@ -541,7 +543,7 @@ class TestOnNetworkTables:
         look = Checklist("look", "Look", version=" 3 ")
         look.confirm("bumpers", "Bumpers")
         checkout.add(look)
-        shown = json.loads(nt.get_string_topic("/Checkout/Lists/look").subscribe("null").get())
+        shown = json.loads(nt.get_string_topic("/Raptaboard/Checklists/Lists/look").subscribe("null").get())
         found = code_version()
         assert (shown["version"], shown.get("code")) == ("3", found.text if found else None)
         with pytest.raises(ChecklistError, match="version is text"):
@@ -557,14 +559,17 @@ class TestOnNetworkTables:
         checkout = Checkout(instance=nt, clock=lambda: self.now)
         checkout.add(checklist)
         dashboard = Dashboard(nt, checkout)
-        steps = dashboard.read("Lists/arm")["steps"]
+        steps = dashboard.read("Checklists/Lists/arm")["steps"]
         light, number = (step["widgets"][0]["properties"]["topic"] for step in steps[:2])
-        assert (light, number) == ("/Checkout/Readings/arm/beam", "/Checkout/Readings/arm/turn")
+        assert (light, number) == (
+            "/Raptaboard/Checklists/Readings/arm/beam",
+            "/Raptaboard/Checklists/Readings/arm/turn",
+        )
         shown = nt.get_boolean_topic(light).subscribe(False)
         dashboard.open("beam", ["arm"])
         assert shown.get()
         # Stuck on: it failed, and the light still follows the sensor.
-        assert dashboard.read("Step")["passed"] is False
+        assert dashboard.read("Checklists/Step")["passed"] is False
         beam.value = False
         checkout.periodic()
         assert not shown.get()
@@ -587,14 +592,14 @@ class TestOnNetworkTables:
         dashboard.open("beam")
         dashboard.sends.set(text)
         dashboard.checkout.periodic()
-        assert dashboard.read("Step").get("phase") in (None, "blocked")
+        assert dashboard.read("Checklists/Step").get("phase") in (None, "blocked")
 
     def test_offering_a_list(self, nt):
         dashboard = self.start(nt)
         with pytest.raises(ChecklistError, match="Add the checklist"):
             dashboard.checkout.offer(nested())
         after = dashboard.checkout._lists["after"]
-        offered = nt.get_string_topic("/Checkout/Offer").subscribe("?")
+        offered = nt.get_string_topic("/Raptaboard/Checklists/Offer").subscribe("?")
         assert offered.get() == ""
         dashboard.checkout.offer(after)
         assert offered.get() == "after"
@@ -619,9 +624,9 @@ class TestOnNetworkTables:
         outer.confirm("turn", "Turn it")
         outer.sublist(inner)
         dashboard.checkout.add(outer)
-        assert dashboard.read("Lists/arm-list")["page"] == "arm"
-        assert "page" not in dashboard.read("Lists/arm-list")["steps"][0]
-        assert [step["page"] for step in dashboard.read("Lists/motor-list")["steps"]] == ["motor", "arm"]
+        assert dashboard.read("Checklists/Lists/arm-list")["page"] == "arm"
+        assert "page" not in dashboard.read("Checklists/Lists/arm-list")["steps"][0]
+        assert [step["page"] for step in dashboard.read("Checklists/Lists/motor-list")["steps"]] == ["motor", "arm"]
         assert [dashboard.read(f"Pages/{id}")["title"] for id in ("arm", "motor")] == ["Arm", "Arm motor"]
         arm.withdraw()
         motor.withdraw()

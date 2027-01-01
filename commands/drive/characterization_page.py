@@ -2,9 +2,8 @@
 The dashboard page for picking a swerve characterization test.
 
 It has the Characterization chooser and how to run what's picked on it.
-``robot.py`` publishes it, so it's always one of raptaboard's Robot pages
-(from version 0.8.0). A test with a page of its own, such as the wheel radius
-test, adds it beside this one while it's picked in Utility mode. The tests
+``robot.py`` publishes it, so it's always one of raptaboard's Robot pages.
+A test with a page of its own, such as the wheel radius test, adds it beside this one while it's picked in Utility mode. The tests
 are in ``commands/drive/characterization.py``.
 
 To see it without a robot, write it to a file and open that file::

@@ -7,8 +7,8 @@ controls is published and the command scheduler runs: :class:`PageMotors` is a
 subsystem, so the scheduler calls it every loop.
 
 A button only counts for the page that's open. raptaboard says which that is on
-``/Checkout/OpenPage``, and the robot decides the rest, and says it on
-``/Checkout/PageControls``. Holding the button goes through the Driver Station,
+``/Raptaboard/OpenPage``, and the robot decides the rest, and says it on
+``/Raptaboard/PageControls``. Holding the button goes through the Driver Station,
 never the dashboard. When raptaboard closes, no page is open and the motors stop.
 
 It also says which of the open page's hints have their button down, so raptaboard can light them.
@@ -39,10 +39,10 @@ from raptaboard_robot.motors import (
 if TYPE_CHECKING:
     from raptaboard_robot.pages import Page
 
-OPEN_PAGE = "/Checkout/OpenPage"
+OPEN_PAGE = "/Raptaboard/OpenPage"
 """The dashboard's topic for the id of the page it shows. Empty for none."""
 
-STATE = "/Checkout/PageControls"
+STATE = "/Raptaboard/PageControls"
 """The robot's topic for what the open page's controls do."""
 
 LONGEST_S = 600.0

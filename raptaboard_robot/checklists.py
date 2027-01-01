@@ -57,7 +57,7 @@ MAX_LIMIT_S = 600.0
 """The longest time limit a step can have, seconds."""
 
 
-READINGS = "/Checkout/Readings"
+READINGS = "/Raptaboard/Checklists/Readings"
 """Where what a check reads is published, under its list's id and its step's."""
 
 MOST_CELLS = 24

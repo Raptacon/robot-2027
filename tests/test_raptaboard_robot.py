@@ -293,10 +293,10 @@ class TestFiles:
         with pytest.raises(PageError, match="add a widget"):
             Page("empty", "Empty").publish(nt)
         page.publish(nt)
-        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        topic = nt.get_string_topic("/Raptaboard/Pages/flywheel")
         shown = topic.subscribe("")
         assert topic.get_type_string() == "json"
-        assert nt.get_integer_topic("/Checkout/Format").subscribe(0).get() == FORMAT
+        assert nt.get_integer_topic("/Raptaboard/Format").subscribe(0).get() == FORMAT
         first = json.loads(shown.get())
         assert (first["id"], first["title"], first["tab"]) == ("flywheel", "Flywheel", page.tabs()[0])
         assert [deck["deck"]["model"] for deck in first["decks"]] == list(page.decks)
@@ -310,7 +310,7 @@ class TestFiles:
         page = self.page()
         page.withdraw()  # not published yet: nothing to do
         page.publish(nt)
-        topic = nt.get_string_topic("/Checkout/Pages/flywheel")
+        topic = nt.get_string_topic("/Raptaboard/Pages/flywheel")
         assert topic.exists()
         page.withdraw()
         page.withdraw()
@@ -328,12 +328,12 @@ class TestFiles:
         page.show(nt)  # publishes it too
         assert page.published
         page.show()
-        assert [value.value for value in asked.read_queue()] == ["/Checkout/Pages/flywheel"] * 2, "each time counts"
+        assert [value.value for value in asked.read_queue()] == ["/Raptaboard/Pages/flywheel"] * 2, "each time counts"
         page.withdraw()
         assert not page.published
         page.show(nt)
         assert page.published
-        assert asked.get() == "/Checkout/Pages/flywheel"
+        assert asked.get() == "/Raptaboard/Pages/flywheel"
         page.withdraw()
 
     def test_two_pages_cant_share_a_title(self):
