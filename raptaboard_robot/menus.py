@@ -163,9 +163,9 @@ def menu_add(
     shown = _shown.get(id)
     if shown is None:
         nt = instance or ntcore.NetworkTableInstance.get_default()
-        version = nt.get_integer_topic("/Raptaboard/Format").publish()
+        version = nt.get_integer_topic("/raptaboard/Format").publish()
         version.set(FORMAT)
-        topic = nt.get_string_topic(f"/Raptaboard/Menus/{id}").publish_ex("json", {})
+        topic = nt.get_string_topic(f"/raptaboard/Menus/{id}").publish_ex("json", {})
         shown = _shown[id] = _Shown(row, "", topic, version)
     if shown.text != text:
         shown.topic.set(text)

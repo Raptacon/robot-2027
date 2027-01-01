@@ -3,7 +3,7 @@ Puts checklists on the dashboard, and does the robot's part of the one that's ru
 
 Make one :class:`Checkout` in ``robot.py``, add the lists people can start,
 and call :meth:`Checkout.periodic` every loop. Everything is under
-``/Raptaboard/`` on NetworkTables (raptaboard's
+``/raptaboard/`` on NetworkTables (raptaboard's
 ``docs/checklists.md`` describes it, for writing another dashboard).
 
 raptaboard keeps the lists and the run, so a checklist goes on while the robot is
@@ -79,10 +79,10 @@ class Checkout:
         self._run_text = ""
         self._opened: tuple[Any, Any] | None = None
         self._open: OpenStep | None = None
-        self._format = self._nt.get_integer_topic("/Raptaboard/Format").publish()
+        self._format = self._nt.get_integer_topic("/raptaboard/Format").publish()
         self._format.set(FORMAT)
-        self._run = self._nt.get_string_topic("/Raptaboard/Checklists/Run").subscribe_ex("json", "")
-        self._offer = self._nt.get_string_topic("/Raptaboard/Checklists/Offer").publish()
+        self._run = self._nt.get_string_topic("/raptaboard/Checklists/Run").subscribe_ex("json", "")
+        self._offer = self._nt.get_string_topic("/raptaboard/Checklists/Offer").publish()
         self._offer.set("")
 
     def add(self, checklist: Checklist) -> None:
@@ -215,7 +215,7 @@ class Checkout:
         if self._sent.get(name) == text:
             return
         if name not in self._published:
-            topic = self._nt.get_string_topic(f"/Raptaboard/Checklists/{name}")
+            topic = self._nt.get_string_topic(f"/raptaboard/Checklists/{name}")
             self._published[name] = topic.publish_ex("json", {}, ntcore.PubSubOptions(send_all=True))
         self._published[name].set(text)
         self._sent[name] = text

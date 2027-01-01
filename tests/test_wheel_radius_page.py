@@ -17,7 +17,7 @@ from commands.drive.wheel_radius_page import RESULTS, wheel_radius_page
 from config.robots.swerve_test_bot import CONFIG
 from tests.test_test_mode import connect, enable_test_mode, hold_a, pick_on_dashboard, step
 
-PAGE = "/Raptaboard/Pages/wheel-radius"
+PAGE = "/raptaboard/Pages/wheel-radius"
 
 
 @pytest.fixture
