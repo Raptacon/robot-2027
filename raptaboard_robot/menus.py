@@ -1,5 +1,5 @@
 """
-Menus, checkboxes and labels at the top of raptaboard's window (from version 0.8.0).
+Menus, checkboxes and labels at the top of raptaboard's window.
 
 They're for the few things people want whatever tab is open: the auto to run,
 or which code the robot has. :func:`menu_add` shows one and
@@ -163,9 +163,9 @@ def menu_add(
     shown = _shown.get(id)
     if shown is None:
         nt = instance or ntcore.NetworkTableInstance.get_default()
-        version = nt.get_integer_topic("/Checkout/Format").publish()
+        version = nt.get_integer_topic("/Raptaboard/Format").publish()
         version.set(FORMAT)
-        topic = nt.get_string_topic(f"/Checkout/Bar/{id}").publish_ex("json", {})
+        topic = nt.get_string_topic(f"/Raptaboard/Menus/{id}").publish_ex("json", {})
         shown = _shown[id] = _Shown(row, "", topic, version)
     if shown.text != text:
         shown.topic.set(text)

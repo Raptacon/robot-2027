@@ -10,8 +10,8 @@ file, with a Copy button. How to calibrate is in
 The angles are in degrees, and so are the offsets in the config file, written
 as ``12.5 / 360.0``. The robot's log has the lines to paste too.
 
-``robot.py`` publishes it, so it's one of raptaboard's Robot pages (from
-version 0.8.0). To see it without a robot, write it to a file and open that file::
+``robot.py`` publishes it, so it's one of raptaboard's Robot pages. To see
+it without a robot, write it to a file and open that file::
 
     python -m commands.drive.zeroing_page swerve-zeroing.json
 

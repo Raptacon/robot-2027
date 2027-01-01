@@ -70,8 +70,10 @@ class Robot:
         self.checkout = Checkout(instance=nt, clock=lambda: self.now)
         self.checkout.add(self.list)
         self.run = {"id": "run-1", "turn": 0}
-        self.sends = nt.get_string_topic("/Checkout/Run").publish_ex("json", {}, ntcore.PubSubOptions(send_all=True))
-        self.step = nt.get_string_topic("/Checkout/Step").subscribe("{}")
+        self.sends = nt.get_string_topic("/Raptaboard/Checklists/Run").publish_ex(
+            "json", {}, ntcore.PubSubOptions(send_all=True)
+        )
+        self.step = nt.get_string_topic("/Raptaboard/Checklists/Step").subscribe("{}")
 
     def mode(self, mode=hal.RobotMode.UTILITY, *, enabled=True, fms=False):
         DriverStationSim.set_ds_attached(True)

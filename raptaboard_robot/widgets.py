@@ -203,7 +203,7 @@ def number(
 
 
 def table(topic: str, data_type: str = "string", **options: Any) -> Widget:
-    """Rows and columns, for results such as every module's offset. Needs raptaboard 0.8.0.
+    """Rows and columns, for results such as every module's offset.
 
     Args:
         topic: Text as CSV, whose first line names the columns, or an array of structs (a row for each).

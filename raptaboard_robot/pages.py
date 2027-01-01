@@ -36,7 +36,7 @@ CELL = 128.0
 """One grid cell in a layout file, pixels."""
 
 FORMAT = 2
-"""The version of what's published under ``/Checkout/``, for dashboards to check."""
+"""The version of what's published under ``/Raptaboard/``, for dashboards to check."""
 
 _published: list["Page"] = []
 """Every published page. A topic goes away with its page, so none is dropped while robot code runs."""
@@ -381,7 +381,7 @@ class Page:
         return self._topic is not None
 
     def publish(self, instance: ntcore.NetworkTableInstance | None = None) -> None:
-        """Make the page one of raptaboard's Robot pages (from version 0.8.0). :meth:`show` opens it too.
+        """Make the page one of raptaboard's Robot pages. :meth:`show` opens it too.
 
         Call it once, from ``robot.py``'s ``__init__``. After changing the
         page, call it again: a dashboard that has it open shows the new one.
@@ -403,9 +403,9 @@ class Page:
             raise PageError(f"{self.title}: add a widget before publishing the page.")
         if self._topic is None:
             nt = instance or ntcore.NetworkTableInstance.get_default()
-            self._format = nt.get_integer_topic("/Checkout/Format").publish()
+            self._format = nt.get_integer_topic("/Raptaboard/Format").publish()
             self._format.set(FORMAT)
-            self._topic = nt.get_string_topic(f"/Checkout/Pages/{self.id}").publish_ex("json", {})
+            self._topic = nt.get_string_topic(f"/Raptaboard/Pages/{self.id}").publish_ex("json", {})
             _published.append(self)
             if self.controls is not None:
                 self.controls.start(nt)
@@ -445,7 +445,7 @@ class Page:
             every = ntcore.PubSubOptions(send_all=True, keep_duplicates=True)
             self._show = nt.get_string_topic("/Elastic/SelectedTab").publish(every)
         # By its topic, as a tab in someone's layout can have the page's title.
-        self._show.set(f"/Checkout/Pages/{self.id}")
+        self._show.set(f"/Raptaboard/Pages/{self.id}")
 
     def hints_in_use(self) -> list[int]:
         """The hints whose button is down, or stick or trigger moved, as places in :meth:`to_dict`'s controls."""
@@ -487,7 +487,7 @@ class Page:
     def from_file(cls, path: str | Path, id: str, tab: str | None = None) -> "Page":
         """Start a page from a tab arranged by hand in raptaboard.
 
-        Right-click the tab in raptaboard (from version 0.8.0), pick **Copy as page**, and paste it into a
+        Right-click the tab in raptaboard, pick **Copy as page**, and paste it into a
         file in the robot project. A whole saved layout works too.
 
         Code can still add rows, hints and keys. The file's Stream Deck tabs aren't read.

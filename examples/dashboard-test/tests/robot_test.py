@@ -556,10 +556,10 @@ class Raptaboard:
 
         network = ntcore.NetworkTableInstance.get_default()
         self.run = {"id": "test", "turn": 0, "results": []}
-        self.sends = network.get_string_topic("/Checkout/Run").publish_ex(
+        self.sends = network.get_string_topic("/Raptaboard/Checklists/Run").publish_ex(
             "json", {}, ntcore.PubSubOptions(send_all=True)
         )
-        self.says = network.get_string_topic("/Checkout/Step").subscribe("{}")
+        self.says = network.get_string_topic("/Raptaboard/Checklists/Step").subscribe("{}")
 
     def open(self, list, step):
         self.run |= {"path": [list], "step": step, "turn": self.run["turn"] + 1, "open": True}
@@ -640,7 +640,7 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, r
     sensors = sample.sensors
     lower = DIOSim(sensors.lower_beam)
     nt = ntcore.NetworkTableInstance.get_default()
-    light = nt.get_boolean_topic("/Checkout/Readings/sample-feeder/lower-beam").subscribe(False)
+    light = nt.get_boolean_topic("/Raptaboard/Checklists/Readings/sample-feeder/lower-beam").subscribe(False)
 
     def loop():
         tunables.TunableRegistry.update()
@@ -711,7 +711,7 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs):
         assert sample.flywheel.volts == 0.0
         # The page's buttons, once the list is over and the page is open.
         raptaboard.end()
-        shown = ntcore.NetworkTableInstance.get_default().get_string_topic("/Checkout/OpenPage").publish()
+        shown = ntcore.NetworkTableInstance.get_default().get_string_topic("/Raptaboard/OpenPage").publish()
         shown.set("sample-flywheel")
         sample.flywheel.setpoint.set(3000.0)
         loops(5)
@@ -770,13 +770,13 @@ def test_the_sample_page_opens_when_a_dashboard_asks(free_inputs):
     opened = network.get_string_topic("/Elastic/SelectedTab").subscribe("")
     ask = network.get_boolean_topic(SHOW_PAGE).get_entry(False)
     sample.periodic(enabled=False, connected=True)
-    assert opened.get() != "/Checkout/Pages/sample-page"
+    assert opened.get() != "/Raptaboard/Pages/sample-page"
     ask.set(True)
     sample.periodic(enabled=False, connected=True)
-    assert opened.get() == "/Checkout/Pages/sample-page"
+    assert opened.get() == "/Raptaboard/Pages/sample-page"
     assert not ask.get()
     # The wheel step's own page is there too.
-    wheel = network.get_string_topic("/Checkout/Pages/sample-intake").subscribe("{}")
+    wheel = network.get_string_topic("/Raptaboard/Pages/sample-intake").subscribe("{}")
     assert json.loads(wheel.get())["title"] == "Intake wheel"
 
 
@@ -797,7 +797,7 @@ def test_the_sample_menus_follow_the_mode_and_their_topics_are_published():
 
     def there() -> set[str]:
         found = {}
-        for topic in network.get_topics("/Checkout/Bar/"):
+        for topic in network.get_topics("/Raptaboard/Menus/"):
             item = json.loads(network.get_entry(topic.get_name()).get_string("{}"))
             found[item["title"]] = item["topic"]
         names = {topic.get_name() for topic in network.get_topics()}

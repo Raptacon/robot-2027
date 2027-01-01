@@ -6,7 +6,7 @@ measured, and the result next to the number in the robot's config file. The
 test itself is ``WheelRadiusCharacterization`` in
 ``commands/drive/characterization.py``.
 
-It's one of raptaboard's Robot pages (from version 0.8.0), but only while
+It's one of raptaboard's Robot pages, but only while
 "Wheel radius" is picked on the Characterization chooser in Utility mode:
 the chooser opens it and takes it back. To see it without a robot, write
 it to a file and open that file::
