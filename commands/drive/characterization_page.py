@@ -21,7 +21,9 @@ Example:
 
 import sys
 
-from raptaboard_robot import Page, label, text, widget
+from wpilib import Gamepad
+
+from raptaboardlib import Page, label, text, widget
 
 CHOOSER = "/Tunables/Characterization"
 """The chooser (``utils/sysid/chooser.py``)."""
@@ -40,7 +42,7 @@ def characterization_page() -> Page:
     """Build the page.
 
     Returns:
-        The page, to publish or save.
+        The page, to add to raptaboard or save.
     """
     page = Page("characterization", "Characterization")
     page.row(widget("Dropdown Chooser", CHOOSER, title="Test to run", size=(9, 1)))
@@ -54,9 +56,9 @@ def characterization_page() -> Page:
         label("Hold A to run it. Let go to stop at once", size=(4, 1)),
     )
     # The buttons of data/inputs/swerve_test_bot.yaml. raptaboard only shows them.
-    page.hint("Run the picked test", "face_down", controller="driver", port=0, how="hold")
-    page.hint("Next test", "face_right", controller="driver", port=0)
-    page.hint("Previous test", "left_bumper", controller="driver", port=0)
+    page.hint("Run the picked test", Gamepad.Button.FACE_DOWN, controller=0, name="driver", how="hold")
+    page.hint("Next test", Gamepad.Button.FACE_RIGHT, controller=0, name="driver")
+    page.hint("Previous test", Gamepad.Button.LEFT_BUMPER, controller=0, name="driver")
     return page
 
 

@@ -8,6 +8,7 @@ import commands2
 import telemetry
 import tunables
 import wpilib
+from raptaboardlib import Raptaboard
 
 from commands.drive.bindings import bind_driver_controls, bind_test_controls
 from commands.drive.characterization_page import characterization_page
@@ -57,6 +58,9 @@ class MyRobot(commands2.TimedCommandRobot):
 
         self.telemInit()
 
+        # Pages and menus on the dashboard (raptaboard) go through this.
+        self.rb = Raptaboard()
+
         # Controllers first: InputFactory must exist before any subsystem so
         # stick values are fresh when subsystems read them each loop.
         self.inputs = InputFactory(config_path="data/inputs/swerve_test_bot.yaml")
@@ -67,12 +71,12 @@ class MyRobot(commands2.TimedCommandRobot):
         self.drivetrain = self.drivetrainInit()
         self.teleop = bind_driver_controls(self.inputs, self.drivetrain)
         # Test mode: hold A to run the test picked on the Characterization chooser.
-        self.characterization = bind_test_controls(self.inputs, self.drivetrain)
+        self.characterization = bind_test_controls(self.inputs, self.drivetrain, self.rb)
         # raptaboard's Robot pages. Neither moves anything: one picks a test and one shows the encoders.
-        characterization_page().publish()
-        zeroing_page([corner.name for corner in self.robot_config.corners]).publish()
+        self.rb.add(characterization_page())
+        self.rb.add(zeroing_page([corner.name for corner in self.robot_config.corners]))
         # On raptaboard's top row while disabled: which commit the robot has.
-        publish_code_version()
+        publish_code_version(self.rb)
 
     def drivetrainInit(self) -> Drivetrain:
         """Build the drivetrain from the robot config's SPARK MAXes, CANcoders and gyro.
@@ -128,6 +132,7 @@ class MyRobot(commands2.TimedCommandRobot):
         URCL.start(aliases, wpilib.DataLogManager.get_log())
 
     def robot_periodic(self) -> None:
+        self.rb.update()
         self.__frameTimingPeriodic()
 
     def simulation_start(self) -> None:

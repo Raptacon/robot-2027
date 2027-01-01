@@ -575,7 +575,7 @@ class Raptaboard:
 
 
 def test_the_sample_checklist_can_be_finished(free_inputs):
-    from raptaboard_robot.open_step import Hands, OpenStep
+    from raptaboardlib.open_step import Hands, OpenStep
     from sample_checklists import SampleFlywheel, SampleSensors, SimHands, sample_checklist
 
     now = 0.0
@@ -622,6 +622,7 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
 
 def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, request):
     import ntcore
+    import raptaboardlib
     import tunables
     import wpilib
     from sample_checklists import SampleCheckout
@@ -631,7 +632,8 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, r
     network = ntcore.NetworkTableInstance.get_default()
     tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
     request.addfinalizer(tunables.TunableRegistry.reset)
-    sample = SampleCheckout()
+    rb = raptaboardlib.Raptaboard()
+    sample = SampleCheckout(rb)
     chooser = "/Tunables/DashTest/PretendHands"
     assert network.get_entry(f"{chooser}/options").get_string_array([]) == ["Off", "On"]
     assert network.get_entry(f"{chooser}/default").get_string("") == "On"
@@ -645,6 +647,7 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, r
     def loop():
         tunables.TunableRegistry.update()
         sample.periodic(enabled=False, connected=True)
+        rb.update()
 
     # At the lower beam's step, where the script would act.
     raptaboard = Raptaboard()
@@ -674,6 +677,7 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs):
     import commands2
     import hal
     import ntcore
+    import raptaboardlib
     import wpilib
     from sample_checklists import SampleCheckout
     from wpilib.simulation import DriverStationSim, GamepadSim
@@ -684,13 +688,15 @@ def test_the_flywheel_spins_only_while_its_button_is_held(free_inputs):
     pad = GamepadSim(0)
     pad.set_buttons_available(0x7FFF)
     try:
-        sample = SampleCheckout()
+        rb = raptaboardlib.Raptaboard()
+        sample = SampleCheckout(rb)
 
         def loops(count):
             for _ in range(count):
                 DriverStationSim.notify_new_data()
                 commands2.CommandScheduler.get_instance().run()
                 sample.periodic(enabled=wpilib.RobotState.is_enabled(), connected=True)
+                rb.update()
 
         DriverStationSim.set_ds_attached(True)
         DriverStationSim.set_robot_mode(hal.RobotMode.UTILITY)
@@ -742,7 +748,7 @@ def test_the_sample_pages_topics_are_published():
 
 
 def test_a_low_battery_fails_the_powered_on_step(free_inputs):
-    from raptaboard_robot.open_step import OpenStep
+    from raptaboardlib.open_step import OpenStep
     from sample_checklists import SampleFlywheel, SampleSensors, sample_checklist
     from wpilib.simulation import SystemcoreSim
 
@@ -763,10 +769,11 @@ def test_a_low_battery_fails_the_powered_on_step(free_inputs):
 def test_the_sample_page_opens_when_a_dashboard_asks(free_inputs):
     """Tests written by Claude."""
     import ntcore
+    import raptaboardlib
     from sample_checklists import SHOW_PAGE, SampleCheckout
 
     network = ntcore.NetworkTableInstance.get_default()
-    sample = SampleCheckout()
+    sample = SampleCheckout(raptaboardlib.Raptaboard())
     opened = network.get_string_topic("/Elastic/SelectedTab").subscribe("")
     ask = network.get_boolean_topic(SHOW_PAGE).get_entry(False)
     sample.periodic(enabled=False, connected=True)
@@ -784,6 +791,7 @@ def test_the_sample_menus_follow_the_mode_and_their_topics_are_published():
     import json
 
     import ntcore
+    import raptaboardlib
     import tunables
     import wpilib
     from dashboard_test_topics import DashboardTestTopics
@@ -793,7 +801,7 @@ def test_the_sample_menus_follow_the_mode_and_their_topics_are_published():
     # The robot does this as it starts, so its tunables are on NetworkTables.
     tunables.TunableRegistry.register_backend("/", wpilib.NetworkTablesTunableBackend(network, "/Tunables"))
     topics = DashboardTestTopics()
-    menus = SampleMenus()
+    menus = SampleMenus(raptaboardlib.Raptaboard())
 
     def there() -> set[str]:
         found = {}

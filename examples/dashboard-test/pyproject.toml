@@ -5,7 +5,7 @@
 [tool.robotpy]
 robotpy_version = "2027.1.0b1"
 components = ["all"]
-requires = []
+requires = ["raptaboardlib==0.1.0a2"]
 
 [tool.robotpy.testing]
 isolated = true

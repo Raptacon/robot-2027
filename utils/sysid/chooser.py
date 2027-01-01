@@ -31,7 +31,7 @@ import commands2
 import wpilib
 from commands2.button import Trigger
 
-from raptaboard_robot import Page, chooser, menu_add, menu_remove
+from raptaboardlib import Page, Raptaboard, chooser
 from utils.dashboard import Choice
 from utils.sysid.routines import SysIdTests
 from utils.sysid.tunable import TunableSettings
@@ -66,6 +66,7 @@ class CharacterizationChooser:
         self.names = self._choice.options
         self.running: commands2.Command | None = None
         self._tunables: list[TunableSettings] = []
+        self._pages: dict[str, Page] = {}
 
     def add(self, name: str, command: commands2.Command, page: Page | None = None) -> None:
         """Add an option.
@@ -83,9 +84,7 @@ class CharacterizationChooser:
         self._commands[name] = command
         self._choice.add(name)
         if page is not None:
-            wanted = Trigger(lambda: wpilib.RobotState.is_utility() and self.selected_name == name)
-            wanted.on_true(commands2.InstantCommand(page.show).ignoring_disable(True))
-            wanted.on_false(commands2.InstantCommand(page.withdraw).ignoring_disable(True))
+            self._pages[name] = page
 
     def add_sysid(self, tests: SysIdTests) -> None:
         """Add a mechanism's SysId tests, named like ``"SysId drive: dynamic forward"``."""
@@ -160,19 +159,36 @@ class CharacterizationChooser:
         if previous_option is not None:
             previous_option.and_(in_test).on_true(commands2.InstantCommand(lambda: self.step(-1)))
 
-    def publish(self) -> None:
+    def publish(self, rb: Raptaboard) -> None:
         """Show the chooser on the dashboard as ``Characterization``, and each SysId preset chooser.
 
-        In Utility mode it's also the **Test to run** menu at the top of raptaboard's window.
+        In Utility mode it's also the **Test to run** menu at the top of raptaboard's window, and the picked
+        test's own page is there. Call it after adding every test.
+
+        Args:
+            rb: The robot's raptaboard.
         """
         self._choice.publish()
 
         def show() -> None:
-            menu_add("Test to run", chooser(f"/Tunables/{DASHBOARD_KEY}"), hint="Hold A to run it, once enabled")
+            rb.menu("Test to run", chooser(f"/Tunables/{DASHBOARD_KEY}"), hint="Hold A to run it, once enabled")
 
         # Also at the top of raptaboard's window in Utility mode, so it's found without opening its page.
         utility = Trigger(wpilib.RobotState.is_utility)
         utility.on_true(commands2.InstantCommand(show).ignoring_disable(True))
-        utility.on_false(commands2.InstantCommand(lambda: menu_remove("Test to run")).ignoring_disable(True))
+        utility.on_false(commands2.InstantCommand(lambda: rb.remove_menu("Test to run")).ignoring_disable(True))
+        for name, page in self._pages.items():
+            self._show_while_picked(rb, name, page)
         for tunable in self._tunables:
             tunable.publish()
+
+    def _show_while_picked(self, rb: Raptaboard, name: str, page: Page) -> None:
+        """Open a test's page when it's picked in Utility mode, and take it back after."""
+
+        def show() -> None:
+            rb.add(page)
+            rb.select_tab(page)
+
+        wanted = Trigger(lambda: wpilib.RobotState.is_utility() and self.selected_name == name)
+        wanted.on_true(commands2.InstantCommand(show).ignoring_disable(True))
+        wanted.on_false(commands2.InstantCommand(lambda: rb.remove(page)).ignoring_disable(True))

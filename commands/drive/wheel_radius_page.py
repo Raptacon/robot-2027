@@ -25,7 +25,7 @@ Example:
 import sys
 from collections.abc import Sequence
 
-from raptaboard_robot import Page, graph, heading, label, line, number, text
+from raptaboardlib import Page, graph, heading, label, line, number, text
 
 RESULTS = "/Telemetry/Characterization/WheelRadius"
 """Where the test writes its readings (``commands/drive/characterization.py``)."""

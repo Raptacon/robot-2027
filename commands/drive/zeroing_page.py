@@ -29,7 +29,7 @@ Example:
 import sys
 from collections.abc import Sequence
 
-from raptaboard_robot import Page, label, light, number, set_key, switch, text, toggle_button, toggle_key
+from raptaboardlib import Page, label, light, number, set_key, switch, text, toggle_button, toggle_key
 
 MODULES = "/Telemetry/Drive/Module"
 """Where each module logs its readings (``subsystem/drivetrain/module.py``)."""

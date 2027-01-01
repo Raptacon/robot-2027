@@ -45,6 +45,7 @@ Example:
 
 import commands2
 from commands2.button import Trigger
+from raptaboardlib import Raptaboard
 
 from commands.drive.calibrate_offsets import CalibrateOffsets
 from commands.drive.characterization import register_swerve
@@ -107,7 +108,7 @@ def bind_driver_controls(
     return teleop
 
 
-def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain) -> CharacterizationChooser:
+def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain, rb: Raptaboard) -> CharacterizationChooser:
     """Set up test mode: the Characterization chooser, its buttons, and the offset calibration button.
 
     The chooser starts on the module check and also holds every swerve
@@ -121,6 +122,7 @@ def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain) -> Charact
     Args:
         factory: The robot's InputFactory (controller config).
         drivetrain: The drivetrain the tests run on.
+        rb: The robot's raptaboard, for the tests' menu and pages.
 
     Returns:
         The :class:`~utils.sysid.chooser.CharacterizationChooser`, so the
@@ -128,7 +130,7 @@ def bind_test_controls(factory: InputFactory, drivetrain: Drivetrain) -> Charact
     """
     chooser = CharacterizationChooser("Module check", ModuleCheck(drivetrain))
     register_swerve(chooser, drivetrain)
-    chooser.publish()
+    chooser.publish(rb)
     # Trigger(button.get) keeps working if the buttons are remapped at runtime.
     chooser.bind(
         run=Trigger(factory.get_button("characterization.run_test").get),
