@@ -4,18 +4,28 @@ The lists are written with ``raptaboardlib`` as a team's own would be, and
 read real sensor objects (:class:`SampleSensors`). In the simulator a script sets
 them, so a run goes quickly. To set them yourself in its window, pick Off in the
 chooser ``/Tunables/DashTest/PretendHands``, there or in a dashboard (where it's a
-dropdown, like ``Auto mode``). The DIO inputs are active low: 0 is blocked or pressed.
+dropdown, like ``Auto mode``). DIO 0 to 3 are 0 when they're blocked or pressed. The checks don't mind which way
+round a sensor reads: what it reads when its step opens is released.
 
 - **Lower beam:** DIO 0.
 - **Upper beam:** DIO 1.
-- **Hood switch:** DIO 2.
+- **Hood's lower switch:** DIO 2.
 - **Intake sensor:** DIO 3.
 - **Wheel:** the encoder on DIO 4 and 5, 2048 counts a turn.
+- **Hood's top switch:** DIO 6. It's normally closed: 0 until the hood is at the top, and 1 if its wire breaks.
+- **Hood's angle:** the encoder on DIO 7 and 8, 2048 counts a turn of the hood.
+- **Feeder's motor:** whether it answers on CAN. It's only made up, so the script alone changes it.
 
 The script, :class:`SimHands`, plays the person at the robot: it sets each step's input 1 to 2 s after the step
 starts. Some steps then fail on the first try, so "Try again" can be tried too:
-the upper beam flickers as a loose wire would, the intake sensor is stuck on,
-and the wheel never turns, so its step runs out of time.
+
+- The upper beam flickers as a loose wire would, and its step has a guard for that.
+- The feeder's motor and the hood's top switch each have a loose wire too. Those steps go on until you answer, so wait
+  about 5 s: the message says what was seen. One dropout is enough to fail, even if all is well again.
+- The intake sensor is stuck on, so its step waits for it to be cleared and runs out of time.
+- The wheel never turns, so its step runs out of time.
+
+The check of the CAN bus itself always passes here, as the simulator has no CAN errors.
 
 The robot also checks its own battery voltage once it's on. In the simulator
 that's 12 V unless you change it.
@@ -61,22 +71,31 @@ from raptaboardlib import (
     Page,
     Raptaboard,
     beam_break,
+    check_while,
     choices,
     controller_button,
     gauge,
     graph,
     line,
     moved,
+    no_can_errors,
+    no_dropouts,
+    no_flicker,
     number,
     pressed,
     seen,
+    sensor_wiring,
     slider,
+    start_from_cleared,
     step,
     switch,
     table,
     text,
+    through_range,
     toggle_button,
     toggle_key,
+    triggered_for,
+    watch_until_done,
     within,
 )
 from raptaboardlib.checklists import READINGS
@@ -99,14 +118,15 @@ ENABLE = """1. Pick Utility mode in the Driver Station
 """What to do before the first motor."""
 
 COUNTS_PER_TURN = 2048
-"""The wheel encoder's pulses in one turn."""
+"""Each encoder's pulses in one turn."""
 
 
 class SampleSensors:
     """The sensors the lists check. A team's own are usually in its subsystems.
 
-    A beam break or limit switch pulls its input low (false) when it's
-    blocked or pressed, so each is read with ``not``.
+    The beams and the hood's lower switch pull their input low (false) when
+    they're blocked or pressed, so each is read with ``not``. The hood's top
+    switch is normally closed, so it's the other way round.
     """
 
     def __init__(self) -> None:
@@ -116,6 +136,11 @@ class SampleSensors:
         self.note_sensor = wpilib.DigitalInput(3)
         self.wheel = wpilib.QuadratureEncoder(4, 5)
         self.wheel.set_distance_per_pulse(1.0 / COUNTS_PER_TURN)
+        self.top_switch = wpilib.DigitalInput(6)
+        self.hood = wpilib.QuadratureEncoder(7, 8)
+        self.hood.set_distance_per_pulse(360.0 / COUNTS_PER_TURN)
+        self.feeder_answers = True
+        """Whether the feeder's made-up motor answers on CAN. A real one's library says so."""
 
     def lower_blocked(self) -> bool:
         """Whether something is in the feeder's lower beam."""
@@ -128,6 +153,14 @@ class SampleSensors:
     def hood_pressed(self) -> bool:
         """Whether the hood is on its lower limit switch."""
         return not self.hood_switch.get()
+
+    def hood_at_top(self) -> bool:
+        """Whether the hood has opened its top switch. A broken wire reads the same."""
+        return self.top_switch.get()
+
+    def hood_degrees(self) -> float:
+        """The hood's angle (degrees), from 0 at the bottom."""
+        return self.hood.get_distance()
 
     def note_seen(self) -> bool:
         """Whether something is in front of the intake's sensor."""
@@ -218,6 +251,16 @@ def turned(seconds: float, tries: int) -> float:
     return 0.0 if tries % 2 == 1 else min(max(0.0, seconds - 1.0) / 2.0, 1.25)
 
 
+def raised(seconds: float, tries: int) -> float:
+    """The hood's angle (degrees): up to 40 in 4 s, from 1 s on, and it stays there."""
+    return min(max(0.0, seconds - 1.0) * 10.0, 40.0)
+
+
+def drops_out(seconds: float, tries: int) -> bool:
+    """A wire that's loose for a moment, twice, as someone moves it on odd tries: 3 s and 4 s after the start."""
+    return tries % 2 == 1 and (3.0 <= seconds < 3.1 or 4.0 <= seconds < 4.2)
+
+
 class SimHands:
     """The person at the robot, in the simulator: sets the inputs that each step waits for.
 
@@ -232,11 +275,19 @@ class SimHands:
             sim = DIOSim(sensor)
             return lambda on: sim.set_value(not on)
 
-        wheel = QuadratureEncoderSim(sensors.wheel)
+        def drop_feeder(out: bool) -> None:
+            sensors.feeder_answers = not out
+
+        wheel, hood = QuadratureEncoderSim(sensors.wheel), QuadratureEncoderSim(sensors.hood)
+        top = DIOSim(sensors.top_switch)
         self._acts = {
             "lower-beam": (blocked, set_low(sensors.lower_beam)),
             "upper-beam": (loose_wire, set_low(sensors.upper_beam)),
+            "feeder-wires": (drops_out, drop_feeder),
             "hood": (tapped, set_low(sensors.hood_switch)),
+            "hood-top": (blocked, top.set_value),
+            "hood-range": (raised, hood.set_distance),
+            "hood-wires": (drops_out, top.set_value),
             "note-sensor": (stuck, set_low(sensors.note_sensor)),
             "wheel": (turned, wheel.set_distance),
         }
@@ -268,7 +319,7 @@ class SimHands:
         """Stop acting: every input goes back to clear once, and is then left alone."""
         if self._was:
             for _, write in self._acts.values():
-                write(0)
+                write(False)
         self._was.clear()
         self._at = None
 
@@ -330,7 +381,7 @@ def sample_checklist(
     enabled: Callable[[], bool],
     can_move: Callable[[], bool],
 ) -> Checklist:
-    """The list to start: a check after a match, with three subsystems' lists in it.
+    """The list to start: a check after a match, with four subsystems' lists in it.
 
     Args:
         sensors: The sensors to check.
@@ -344,7 +395,7 @@ def sample_checklist(
         "Feeder",
         when="repair",
         version="0",
-        text="Its two beam breaks and the hood's limit switch. Best with two people: one at the robot, one here.",
+        text="Its two beam breaks and its motor's wires. Best with two people: one at the robot, one here.",
         skip_reasons=["Feeder is off the robot"],
     )
     feeder.watch(
@@ -357,16 +408,66 @@ def sample_checklist(
     feeder.watch(
         "upper-beam",
         "Block the upper beam",
-        beam_break(sensors.upper_blocked),
+        # Only looking for a beam that breaks and clears isn't enough here: flickering fails it too.
+        check_while(beam_break(sensors.upper_blocked), no_flicker(sensors.upper_blocked, changes=6, within_s=1.0)),
         "The pretend hands' first try has a loose wire: it fails, then works.",
         ask="Is your hand in the beam, and does the light say broken?",
     )
     feeder.watch(
+        "feeder-wires",
+        "Move the feeder motor's wires",
+        watch_until_done(
+            no_can_errors(wpilib.CANPort.CAN_S0),
+            no_dropouts(lambda: sensors.feeder_answers, "The feeder's motor"),
+        ),
+        "One section at a time. The pretend hands' first try finds a loose one after 3 s. Going on moving them doesn't "
+        "undo that: answer, and try again.",
+        ask="Have you moved all of them?",
+    )
+
+    hood = Checklist(
+        "sample-hood",
+        "Hood",
+        when="repair",
+        version="0",
+        text="Its two limit switches, its range and a switch's wires. Everything is moved by hand.",
+    )
+    hood.watch(
         "hood",
         "Press the hood's lower limit switch",
         pressed(sensors.hood_pressed, sticky=True),
         "One person can do this one: the question comes afterwards.",
         ask="Did the light say pressed only while you pressed it?",
+    )
+    hood.watch(
+        "hood-top",
+        "Hold the hood at the top",
+        # The check's own words, for a switch that nobody presses by hand.
+        triggered_for(
+            sensors.hood_at_top,
+            0.5,
+            title="Top switch",
+            on="at the top",
+            off="away",
+            trigger="Push the hood to the top",
+            hold="Keep it there",
+        ),
+        "Half a second without a break. This switch is normally closed.",
+    )
+    hood.watch(
+        "hood-range",
+        "Move the hood from the bottom to the top",
+        through_range(sensors.hood_degrees, 2, 38, unit="°"),
+        "The message shows how far it has been, so a hood that sticks shows.",
+        limit_s=30.0,
+    )
+    hood.watch(
+        "hood-wires",
+        "Move the top switch's wires",
+        sensor_wiring(sensors.hood_at_top),
+        "Keep the hood away from the top. The switch is closed, so a loose wire opens it. The pretend hands' first try "
+        "finds one after 3 s.",
+        ask="Have you moved all of them?",
     )
 
     intake = Checklist(
@@ -379,8 +480,13 @@ def sample_checklist(
     intake.watch(
         "note-sensor",
         "Block the intake's sensor",
-        beam_break(sensors.note_seen, sticky=True),
-        "The pretend hands' first try is stuck on blocked before anyone touches it.",
+        start_from_cleared(
+            beam_break(sensors.note_seen, sticky=True),
+            lambda: not sensors.note_seen(),
+            "Take everything out of the intake",
+        ),
+        "The pretend hands' first try is stuck on blocked, so it's never cleared and runs out of time.",
+        limit_s=15.0,
         ask="Did the light say broken only while you blocked it?",
     )
     intake.watch(
@@ -429,6 +535,7 @@ def sample_checklist(
         limit_s=10.0,
     )
     after_match.sublist(feeder)
+    after_match.sublist(hood)
     after_match.sublist(intake)
     after_match.sublist(flywheel_checklist(flywheel, can_move))
     after_match.watch(

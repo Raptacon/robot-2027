@@ -594,7 +594,7 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
         while step.kind in ("watch", "run"):
             run |= {"turn": run["turn"] + 1, "step": step.id, "open": True}
             hands.periodic(run, now)
-            doing, pressed = OpenStep(step, now), False
+            doing, pressed, began = OpenStep(step, now), False, now
             if step.id in ("connect", "enable", "disable"):
                 # They wait for the Driver Station, and nobody has to say so.
                 doing.update(now + 1.0)
@@ -609,15 +609,23 @@ def test_the_sample_checklist_can_be_finished(free_inputs):
                 pressed = doing.phase in ("ready", "running") and not (pressed and step.moves.toggle)
                 if step.kind == "run" and "Let go to answer" in doing.message:
                     pressed = False
-                doing.update(now, answered=doing.phase == "asking", hands=Hands(pressed=pressed))
+                # Nobody answers at once: the loose wires need time to show.
+                answered = doing.phase == "asking" and now - began > 5.0
+                doing.update(now, answered=answered, hands=Hands(pressed=pressed))
                 flywheel.volts = 4.0 if doing.moving else 0.0
                 flywheel.periodic()
             run["open"] = False
             run["results"].append({"step": step.id, "result": "pass" if doing.found.passed else "fail"})
             if doing.found.passed:
                 break
-            failed.append(step.id)
-    assert failed == ["upper-beam", "note-sensor", "wheel"], "each once, then it works"
+            failed.append((step.id, doing.found.reason))
+    assert failed == [
+        ("upper-beam", "The signal flickers: 6 changes in 1 s"),
+        ("feeder-wires", "The feeder's motor dropped out 2×, longest 0.2 s"),
+        ("hood-wires", "The sensor changed 2×, longest 0.2 s"),
+        ("note-sensor", "It was never cleared"),
+        ("wheel", "It has to move 1.0 turns"),
+    ], "each once, then it works"
 
 
 def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, request):
@@ -651,7 +659,10 @@ def test_the_sims_inputs_are_yours_once_the_pretend_hands_are_off(free_inputs, r
 
     # At the lower beam's step, where the script would act.
     raptaboard = Raptaboard()
+    lower.set_value(True)
     raptaboard.open("sample-feeder", "lower-beam")
+    loop()
+    assert not light.get(), "what it reads at first is clear"
     lower.set_value(False)
     for _ in range(3):
         loop()

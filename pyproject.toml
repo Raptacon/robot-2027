@@ -32,7 +32,7 @@ requires = [
     "robotpy-rev",
     "pyyaml",
     "photonlibpy",
-    "raptaboardlib==0.1.0a2",
+    "raptaboardlib==0.1.0a5",
 ]
 
 [tool.robotpy.testing]
