@@ -3,7 +3,7 @@
 # runs both. From the repo's top folder:
 #   pip install --pre -r requirements.txt -r examples/dashboard-test/requirements.txt
 robotpy[all]==2027.1.0b1
-raptaboardlib==0.1.0a2
+raptaboardlib==0.1.0a5
 # The pretend cameras (sim_cameras.py): WPILib's camera server, and OpenGL to draw what they see.
 robotpy-cscore==2027.1.0b1
 moderngl>=5.12

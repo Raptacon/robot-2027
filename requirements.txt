@@ -23,7 +23,7 @@ robotpy-rev==2027.0.0b1
 photonlibpy==2027.*
 phoenix6==27.0.0b1
 # Pages, menus and checklists on raptaboard. The same version is in pyproject.toml, for the robot.
-raptaboardlib==0.1.0a2
+raptaboardlib==0.1.0a5
 
 #macOS sim controller support (GLFW cannot read Xbox/PS controllers on macOS)
 pysdl2; sys_platform == "darwin"
